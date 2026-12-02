@@ -94,6 +94,8 @@ urlpatterns = [
     path('sbtshop/', include('sbtshop.urls', namespace='sbtshop')),
     path('sbpshop/', include('sbpshop.urls', namespace='sbpshop')),
 
+    path('whatsapp_config/', include('whatsapp_config.urls', namespace='whatsapp_config')),
+
     path('bulding/', include('building_admin.urls', namespace='building_admin')),
 
     # Auth

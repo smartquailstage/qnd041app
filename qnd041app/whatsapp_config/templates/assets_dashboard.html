@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Configuración de WhatsApp Business</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 2rem; }
+    .container { max-width: 1050px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .actions { display: flex; gap: 0.75rem; }
+    button { padding: 0.6rem 1.1rem; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #0f172a; color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: #0f172a; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+    .card { background: #fff; padding: 1.25rem; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .card-label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 600; }
+    .card-value { font-size: 1.15rem; font-weight: 700; margin-top: 0.35rem; }
+    .badge-ok { background: #dcfce7; color: #166534; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    .badge-warn { background: #fef3c7; color: #92400e; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; }
+    th, td { padding: 0.85rem 1rem; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; }
+    th { background: #f1f5f9; font-weight: 600; color: #334155; }
+    .alert { padding: 0.85rem 1rem; border-radius: 6px; margin-bottom: 1rem; background: #dcfce7; color: #166534; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 style="margin:0;font-size:1.5rem;">WhatsApp Business API — Gestión de Activos</h1>
+        <p style="margin:0.25rem 0 0;color:#64748b;font-size:0.9rem;">
+          Última sincronización: {{ config.last_synced_at|default:"Pendiente" }}
+        </p>
+      </div>
+      <form method="post" class="actions">
+        {% csrf_token %}
+        <button type="submit" name="action" value="webhook" class="btn-secondary">Verificar Webhook</button>
+        <button type="submit" name="action" value="sync" class="btn-primary">Sincronizar con Meta</button>
+      </form>
+    </div>
+
+    {% for message in messages %}
+      <div class="alert">{{ message }}</div>
+    {% endfor %}
+
+    {% if config %}
+    <div class="grid">
+      <div class="card">
+        <div class="card-label">WhatsApp Business Account (WABA)</div>
+        <div class="card-value">{{ config.waba_id }}</div>
+        <div style="font-size:0.85rem;color:#64748b;margin-top:0.25rem;">{{ config.verified_name }}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Número de Teléfono Conectado</div>
+        <div class="card-value">{{ config.display_phone_number|default:"—" }}</div>
+        <div style="margin-top:0.4rem;">
+          <span class="badge-ok">{{ config.phone_status }}</span>
+          <span style="font-size:0.8rem;color:#64748b;margin-left:0.4rem;">Calidad: {{ config.quality_rating }}</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-label">Suscripción Webhook</div>
+        <div class="card-value" style="margin-top:0.5rem;">
+          {% if config.webhook_subscribed %}
+            <span class="badge-ok">ACTIVO / SUSCRITO</span>
+          {% else %}
+            <span class="badge-warn">NO SUSCRITO</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Plantilla</th>
+          <th>Categoría</th>
+          <th>Idioma</th>
+          <th>Vista previa</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tpl in templates %}
+        <tr>
+          <td><strong>{{ tpl.name }}</strong></td>
+          <td>{{ tpl.category }}</td>
+          <td>{{ tpl.language }}</td>
+          <td style="color:#475569;max-width:340px;">{{ tpl.body_preview|truncatechars:90 }}</td>
+          <td>
+            <span class="{% if tpl.status == 'APPROVED' %}badge-ok{% else %}badge-warn{% endif %}">
+              {{ tpl.status }}
+            </span>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" style="text-align:center;color:#64748b;">Pulsa "Sincronizar con Meta" para cargar las plantillas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+</body>
+</html>
