@@ -23,7 +23,7 @@ def whatsapp_assets_dashboard(request):
                 messages.success(request, "Suscripción de Webhook verificada correctamente con Meta.")
         except Exception as exc:
             messages.error(request, f"Error de comunicación con Graph API: {exc}")
-        return redirect("whatsapp_assets_dashboard")
+        return redirect("whatsapp_config:whatsapp_assets_dashboard")
 
     templates = config.templates.all() if config else []
     return render(
