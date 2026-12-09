@@ -297,12 +297,5 @@ AWS_S3_OBJECT_PARAMETERS = {
 STATIC_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/static/"
 MEDIA_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/media/"
 
-STORAGES = {
-    "default": {
-        "BACKEND": "qnd041app.settings.cdn.backends.MediaRootS3BotoStorage",
-    },
-    "staticfiles": {
-        "BACKEND": "qnd041app.settings.cdn.backends.StaticRootS3BotoStorage",
-    },
-}
+
 
