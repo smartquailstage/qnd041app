@@ -4,11 +4,13 @@ LABEL maintainer="support@smartquail.io"
 # -----------------------------
 # Variables de entorno
 # -----------------------------
-ENV PYTHONUNBUFFERED=1
-ENV NODE_VERSION=qnd041app
-ENV NODE_APP_NAME=qnd041app
-ENV USER=qnd111
-ENV VERSION=111
+ENV PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    NODE_VERSION=qnd041app \
+    NODE_APP_NAME=qnd041app \
+    USER=qnd111 \
+    VERSION=111
 
 #ENV HF_HOME="/${NODE_VERSION}/${NODE_APP_NAME}/models/hf_cache"
 #ENV TORCH_HOME="/${NODE_VERSION}/${NODE_APP_NAME}/models/torch_cache"
@@ -17,7 +19,7 @@ ENV VERSION=111
 # Dependencias del sistema
 # (uWSGI + WeasyPrint + Pillow)
 # -----------------------------
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     gcc \
     libc6-dev \
@@ -41,6 +43,9 @@ RUN apt-get update && apt-get install -y \
     shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
+# Instalar uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
 # -----------------------------
 # Clonar el proyecto
 # -----------------------------
@@ -60,11 +65,10 @@ COPY ./uwsgi_pro.ini /${NODE_VERSION}/${NODE_APP_NAME}/uwsgi_pro.ini
 WORKDIR /${NODE_VERSION}/${NODE_APP_NAME}
 
 # -----------------------------
-# Virtualenv + dependencias Python
+# Virtualenv + dependencias Python con uv
 # -----------------------------
-RUN python -m venv /py && \
-    /py/bin/pip install --upgrade pip setuptools wheel && \
-    /py/bin/pip install -r /${VERSION}.txt
+RUN uv venv /py --seed && \
+    uv pip install --python /py/bin/python -r /${VERSION}.txt
 
 # -----------------------------
 # Crear usuario no-root
@@ -77,29 +81,18 @@ RUN useradd --no-create-home --shell /usr/sbin/nologin ${USER}
 RUN mkdir -p \
         static \
         media \
-        #models/hf_cache \
-        #models/torch_cache \
-        #staticfiles \
         /var/log/uwsgi \
     && chown -R ${USER}:${USER} \
         static \
         media \
-        #models \
-        #staticfiles \
         /var/log/uwsgi \
         /${NODE_VERSION}
 
-
 # -----------------------------
 # Descarga de Pesos IA (TimesFM)
 # -----------------------------
-# Descarga los pesos directamente en la ruta del modelo dentro del proyecto clonado
-# -----------------------------
-# Descarga de Pesos IA (TimesFM)
-# -----------------------------
-#RUN /py/bin/pip install huggingface_hub && \
+#RUN uv pip install --python /py/bin/python huggingface_hub && \
 #    /py/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='google/timesfm-3.0-pytorch', local_dir='models/timesfm/checkpoints')"
-
 
 # -----------------------------
 # PATH
