@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM ghcr.io/astral-sh/python-build-standalone:3.12-slim
 LABEL maintainer="support@smartquail.io"
 
 # -----------------------------
