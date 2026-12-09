@@ -77,6 +77,11 @@ XlsxWriter>=3.2.0
 weasyprint>=62.3
 sorl-thumbnail>=12.11.0
 
+# === Contenido, Multimedia & Documentos ===
+django-ckeditor
+
+
+
 
 # === Asincronía, Tareas & Caché ===
 celery>=5.2.7,<6.0
