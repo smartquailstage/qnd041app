@@ -182,7 +182,7 @@ N8N_CHATBOT_WEBHOOK_WHATSAPP = os.environ.get("N8N_CHATBOT_WEBHOOK_WHATSAPP")
 WHATSAPP_BUSINESS_API = os.environ.get("WHATSAPP_BUSINESS_API")
 # settings.py
 
-DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+#DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
 
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -280,17 +280,24 @@ SOCIALACCOUNT_PROVIDERS = {
 from pathlib import Path
 import os
 
-
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-STATIC_ROOT = os.environ.get("STATIC_ROOT") or str(BASE_DIR / "staticfiles")
-
+# Configuración de AWS
 AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
 AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
-AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME") or "sfo3"
-AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME") or "qnd03101"
-AWS_S3_ENDPOINT_URL = f"https://{AWS_S3_REGION_NAME}.digitaloceanspaces.com"
-AWS_S3_SIGNATURE_VERSION = "s3v4"
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
+AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL").rstrip('/')
+AWS_S3_OBJECT_PARAMETERS = {
+    "CacheControl": "max-age=86400",
+    "ACL": "public-read",
+}
+
+AWS_LOCATION = os.environ.get("AWS_LOCATION")
+
+STATIC_URL = f'{AWS_S3_ENDPOINT_URL}/{AWS_LOCATION}/static'
+MEDIA_URL = f"{AWS_S3_ENDPOINT_URL}/{AWS_LOCATION}/media/"
+
+AWS_S3_SIGNATURE_VERSION = 's3v4'
+
+# (eliminados) STATICFILES_STORAGE y DEFAULT_FILE_STORAGE
 AWS_S3_OBJECT_PARAMETERS = {
     "CacheControl": "max-age=86400",
 }
@@ -306,3 +313,5 @@ STORAGES = {
         "BACKEND": "qnd041app.settings.cdn.backends.StaticRootS3BotoStorage",
     },
 }
+
+
