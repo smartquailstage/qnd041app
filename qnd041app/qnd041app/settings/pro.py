@@ -280,24 +280,30 @@ SOCIALACCOUNT_PROVIDERS = {
 
 
 
+from pathlib import Path
+import os
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+STATIC_ROOT = os.environ.get("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+
 AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
 AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
-#AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
 AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "sfo3")
-
-endpoint = os.environ.get("AWS_S3_ENDPOINT_URL", "").rstrip("/")
-if endpoint and f"://{AWS_STORAGE_BUCKET_NAME}." in endpoint:
-    endpoint = endpoint.replace(f"://{AWS_STORAGE_BUCKET_NAME}.", "://", 1)
-AWS_S3_ENDPOINT_URL = endpoint
-
+AWS_S3_ENDPOINT_URL = f"https://{AWS_S3_REGION_NAME}.digitaloceanspaces.com"
 AWS_S3_SIGNATURE_VERSION = "s3v4"
-AWS_DEFAULT_ACL = "public-read"
-AWS_QUERYSTRING_AUTH = False
 AWS_S3_OBJECT_PARAMETERS = {
     "CacheControl": "max-age=86400",
 }
 
-
-
 STATIC_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/static/"
 MEDIA_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/media/"
+
+STORAGES = {
+    "default": {
+        "BACKEND": "qnd041app.settings.cdn.backends.MediaRootS3BotoStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "qnd041app.settings.cdn.backends.StaticRootS3BotoStorage",
+    },
+}
