@@ -35,6 +35,7 @@ wagtail_modeladmin
 django-multiselectfield
 django-modeltranslation
 wagtail-ai>=0.1.0
+wagtail-analytics
 
 
 # === Autenticación & Social ===
@@ -98,3 +99,10 @@ braintree>=4.30.0
 # === Servidor WSGI & Seguridad ===
 uWSGI==2.0.31
 pyOpenSSL>=24.2.1
+
+# === Apps de Negocio Adicionales ===
+django-appointment
+django-scheduler
+
+#Vectorizador
+pgvector
