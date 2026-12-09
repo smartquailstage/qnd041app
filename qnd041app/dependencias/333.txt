@@ -20,12 +20,18 @@ django-bootstrap-datepicker-plus>=5.0.5
 django-braces>=1.16.0
 
 # === Wagtail CMS & Ecosistema (Wagtail 7.2.0) ===
+# Wagtail
 wagtail==7.2.0
-wagtailmedia>=0.14.0
-wagtail-localize>=1.10.0
-wagtailmenus>=4.0.0
-wagtail-ai>=0.4.0
-wagtail-analytics>=0.3.0
+wagtailmedia
+wagtail_localize
+wagtailgmaps
+wagtailmenus>=1.5.1
+wagtail-modeltranslation
+wagtail_modeladmin
+django-multiselectfield
+django-modeltranslation
+wagtail-ai>=0.1.0
+
 
 # === Autenticación & Social ===
 django-allauth>=65.0.0
