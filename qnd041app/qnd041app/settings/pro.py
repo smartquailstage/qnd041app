@@ -1,5 +1,5 @@
 from .base_prod import *
-
+import os
 from .cdn.conf import * #noqa
 from pathlib import Path
 
@@ -278,24 +278,33 @@ SOCIALACCOUNT_PROVIDERS = {
     }
 }
 
-# Configuración de AWS
+
+
 AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
 AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
 AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
-AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL")  # Ej: https://qnd031-static.s3.amazonaws.com
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "sfo3")
 
+endpoint = os.environ.get("AWS_S3_ENDPOINT_URL", "").rstrip("/")
+if endpoint and f"://{AWS_STORAGE_BUCKET_NAME}." in endpoint:
+    endpoint = endpoint.replace(f"://{AWS_STORAGE_BUCKET_NAME}.", "://", 1)
+AWS_S3_ENDPOINT_URL = endpoint
+
+AWS_S3_SIGNATURE_VERSION = "s3v4"
+AWS_DEFAULT_ACL = "public-read"
+AWS_QUERYSTRING_AUTH = False
 AWS_S3_OBJECT_PARAMETERS = {
     "CacheControl": "max-age=86400",
-    "ACL": "public-read"  # Cambia a 'private' si los archivos deben ser privados
 }
 
+STORAGES = {
+    "default": {
+        "BACKEND": "qnd041app.settings.cdn.backends.MediaRootS3BotoStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "qnd041app.settings.cdn.backends.StaticRootS3BotoStorage",
+    },
+}
 
-# Configuración de almacenamiento
-# Carpetas de static y media dentro del bucket
-AWS_LOCATION = os.environ.get("AWS_LOCATION")  # default = qn041app
-
-# Asegúrate de que la URL de los archivos estáticos esté correcta
-STATIC_URL = f'{AWS_S3_ENDPOINT_URL}/{AWS_LOCATION}/static/'
-MEDIA_URL =  f'{AWS_S3_ENDPOINT_URL}/{AWS_LOCATION}/media/'
-DEFAULT_FILE_STORAGE = os.environ.get("MEDIA_STORAGE")
-STATICFILES_STORAGE =  os.environ.get("STATICFILES_STORAGE")
+STATIC_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/static/"
+MEDIA_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.{AWS_S3_REGION_NAME}.digitaloceanspaces.com/qnd041app/media/"
