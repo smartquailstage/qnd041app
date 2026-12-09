@@ -1,6 +1,10 @@
 from .base_prod import *
 
 from .cdn.conf import * #noqa
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # Ajusta según la profundidad de tu carpeta settings
+STATIC_ROOT = os.environ.get("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 
 
 # Obtener las variables de entorno desde Kubernetes

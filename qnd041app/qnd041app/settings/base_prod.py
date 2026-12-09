@@ -17,7 +17,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEBUG = os.environ.get('DEBUG')
 # Load environment variables from the .env_local file.
-ENV_FILE_PATH = BASE_DIR / ".env_prod"
+ENV_FILE_PATH = BASE_DIR / ".env_stage"
 load_dotenv(dotenv_path=ENV_FILE_PATH)
 
 # Retrieve the Django secret key from environment variables.
