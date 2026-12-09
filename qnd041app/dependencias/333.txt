@@ -5,6 +5,8 @@ python-dotenv>=1.0.1
 django-extensions>=3.2.3
 
 python-decouple==3.8
+python3-openid
+
 
 # === Base de datos & Almacenamiento ===
 psycopg[binary]>=3.2.0
