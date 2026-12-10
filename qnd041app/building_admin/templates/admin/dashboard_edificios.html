@@ -1,0 +1,235 @@
+{% extends 'unfold/layouts/base.html' %}
+{% load i18n static %}
+
+{% block title %}Dashboard Edificios, Alícuotas y Mantenimientos | building_admin{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 2. TARJETA PRINCIPAL DE PROGRESO Y ESTADÍSTICAS -->
+    <div class="bg-white block flex flex-col grow overflow-hidden p-6 relative rounded-default shadow-xs dark:bg-base-900 dark:border-base-800 border border-base-200">
+        
+        <!-- Cabecera y Selectores de Edificio y Periodo -->
+        <div class="border-b border-base-200 flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6 -mt-6 -mx-6 py-4 px-6 dark:border-base-800">
+            <h2 class="font-semibold text-[15px] text-important">
+                Resumen de Análisis Operativo y Financiero — {% if edificio_actual %}{{ edificio_actual.nombre }}{% else %}Todos los Edificios{% endif %}
+            </h2>
+            
+            <!-- Formulario Selector (Edificio y Periodo) -->
+            <form method="get" class="flex flex-wrap items-center gap-2">
+                <select name="edificio" onchange="this.form.submit()" class="text-xs border border-base-300 dark:border-base-700 bg-white dark:bg-base-800 text-important rounded-default px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                    <option value="">-- Todos los edificios --</option>
+                    {% for ed in edificios_disponibles %}
+                        <option value="{{ ed.id }}" {% if edificio_seleccionado == ed.id|stringformat:"s" %}selected{% endif %}>
+                            {{ ed.codigo }} - {{ ed.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+
+                <select name="periodo" onchange="this.form.submit()" class="text-xs border border-base-300 dark:border-base-700 bg-white dark:bg-base-800 text-important rounded-default px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500">
+                    <option value="">-- Seleccionar periodo (Último) --</option>
+                    {% for p in periodos_disponibles %}
+                        <option value="{{ p }}" {% if periodo_seleccionado == p %}selected{% endif %}>
+                            Periodo: {{ p }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+
+        <!-- Tarjetas de Métricas (5 KPIs) -->
+        <div class="flex items-center pb-2 pt-2">
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 w-full">
+                <div class="flex flex-col gap-1">
+                    <p class="leading-relaxed mb-0 text-sm text-subtle">Alícuotas Facturadas</p>
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="font-semibold text-lg text-important tracking-tight">{{ estado.total_facturado|default:"$0.00" }}</div>
+                        <span class="flex flex-row gap-0.5 items-center font-normal text-xs tracking-tight text-green-700 dark:text-green-400">
+                            <span class="material-symbols-outlined text-sm">arrow_circle_up</span>
+                            <span>{{ estado.porcentaje_recaudacion|default:0 }}%</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <p class="leading-relaxed mb-0 text-sm text-subtle">Alícuotas Recaudadas</p>
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="font-semibold text-lg text-important tracking-tight">{{ estado.total_recaudado|default:"$0.00" }}</div>
+                        <span class="flex flex-row gap-0.5 items-center font-normal text-xs tracking-tight text-green-700 dark:text-green-400">
+                            <span class="material-symbols-outlined text-sm">arrow_circle_up</span>
+                            <span>{{ estado.tasa_pagados|default:0 }}%</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <p class="leading-relaxed mb-0 text-sm text-subtle">Saldo por Cobrar</p>
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="font-semibold text-lg text-important tracking-tight">{{ estado.saldo_pendiente|default:"$0.00" }}</div>
+                        <span class="flex flex-row gap-0.5 items-center font-normal text-xs tracking-tight text-red-700 dark:text-red-400">
+                            <span class="material-symbols-outlined text-sm">arrow_circle_down</span>
+                            <span>{{ estado.tasa_morosidad|default:0 }}%</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <p class="leading-relaxed mb-0 text-sm text-subtle">Costo Mantenimientos</p>
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="font-semibold text-lg text-important tracking-tight">{{ estado.costo_mantenimientos|default:"$0.00" }}</div>
+                        <span class="flex flex-row gap-0.5 items-center font-normal text-xs tracking-tight text-green-700 dark:text-green-400">
+                            <span class="material-symbols-outlined text-sm">engineering</span>
+                            <span>{{ estado.mantenimientos_cerrados|default:0 }}/{{ estado.total_mantenimientos|default:0 }}</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1 col-span-2 md:col-span-1">
+                    <p class="leading-relaxed mb-0 text-sm text-subtle">Unidades y Limpieza</p>
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="font-semibold text-lg text-important tracking-tight">{{ estado.total_unidades|default:0 }}</div>
+                        <span class="flex flex-row gap-0.5 items-center font-normal text-xs tracking-tight text-green-700 dark:text-green-400">
+                            <span class="material-symbols-outlined text-sm">cleaning_services</span>
+                            <span>{{ estado.limpiezas_completadas|default:0 }} ok</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. BARRA SEGMENTADA UNIFICADA (Estado de Pago de Alícuotas) -->
+        <div class="mt-6 pt-6 border-t border-base-200 dark:border-base-800">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-semibold text-xs uppercase tracking-wider text-subtle">Distribución Proporcional de Pagos de Alícuotas</h3>
+            </div>
+            
+            <!-- Barra unificada con anchos dinámicos -->
+            <div class="flex flex-col gap-2 relative w-full">
+                <div class="w-full bg-base-200 dark:bg-base-800 h-6 rounded-default overflow-hidden flex flex-row text-[11px] font-bold text-white">
+                    
+                    <!-- Segmento 1: Pagado -->
+                    <div class="h-full bg-primary-600 dark:bg-primary-500 flex items-center justify-center transition-all duration-300 overflow-hidden px-1" 
+                         title="Pagado: {{ barra_metrics.bruto_val }}%" 
+                         style="width: {{ barra_metrics.bruto_pct|default:0 }}%;">
+                        {% if barra_metrics.bruto_pct > 6 %}{{ barra_metrics.bruto_val }}%{% endif %}
+                    </div>
+                    
+                    <!-- Segmento 2: Pendiente / Pago Parcial -->
+                    <div class="h-full bg-base-700 dark:bg-base-300 dark:text-base-900 flex items-center justify-center transition-all duration-300 overflow-hidden px-1" 
+                         title="Pendiente / Parcial: {{ barra_metrics.neto_val }}%" 
+                         style="width: {{ barra_metrics.neto_pct|default:0 }}%;">
+                        {% if barra_metrics.neto_pct > 6 %}{{ barra_metrics.neto_val }}%{% endif %}
+                    </div>
+                    
+                    <!-- Segmento 3: Vencido -->
+                    <div class="h-full bg-base-500 dark:bg-base-600 flex items-center justify-center transition-all duration-300 overflow-hidden px-1" 
+                         title="Vencido: {{ barra_metrics.rentabilidad_val }}%" 
+                         style="width: {{ barra_metrics.rentabilidad_pct|default:0 }}%;">
+                        {% if barra_metrics.rentabilidad_pct > 6 %}{{ barra_metrics.rentabilidad_val }}%{% endif %}
+                    </div>
+                </div>
+            </div>
+    
+            <!-- Leyenda explicativa inferior -->
+            <div class="flex flex-row flex-wrap gap-6 mt-4">
+                <div class="flex flex-row gap-2 items-center">
+                    <div class="bg-primary-600 h-2.5 rounded-default w-2.5 dark:bg-primary-500"></div>
+                    <div>
+                        <span class="text-important text-xs font-medium">Pagado</span>
+                        <span class="text-subtle text-xs font-semibold">({{ barra_metrics.bruto_val }}%)</span>
+                    </div>
+                </div>
+                <div class="flex flex-row gap-2 items-center">
+                    <div class="bg-base-700 h-2.5 rounded-default w-2.5 dark:bg-base-300"></div>
+                    <div>
+                        <span class="text-important text-xs font-medium">Pendiente / Pago Parcial</span>
+                        <span class="text-subtle text-xs font-semibold">({{ barra_metrics.neto_val }}%)</span>
+                    </div>
+                </div>
+                <div class="flex flex-row gap-2 items-center">
+                    <div class="bg-base-500 h-2.5 rounded-default w-2.5 dark:bg-base-600"></div>
+                    <div>
+                        <span class="text-important text-xs font-medium">Vencido</span>
+                        <span class="text-subtle text-xs font-semibold">({{ barra_metrics.rentabilidad_val }}%)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. SECCIÓN DE GRÁFICOS (3 Columnas Grid) -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        
+        <!-- Gráfico 1: Doughnut Chart (Mantenimientos y Egresos) -->
+        <div class="bg-white block flex flex-col grow overflow-hidden p-6 relative rounded-default shadow-xs dark:bg-base-900 dark:border-base-800 border border-base-200">
+            <div class="border-b border-base-200 flex flex-row items-center mb-6 -mt-6 -mx-6 py-4 px-6 dark:border-base-800">
+                <h2 class="font-semibold text-[15px] text-important">Distribución de Mantenimientos</h2>
+            </div>
+            <div class="grow relative flex flex-col justify-between">
+                <div>
+                    <div class="flex flex-col mb-4">
+                        <p class="text-subtle text-xs">Preventivo vs Correctivo y estados de ejecución</p>
+                    </div>
+                    <div class="flex items-center justify-center">
+                        <div class="relative w-full">
+                            <canvas class="chart" data-type="doughnut" data-value='{{ grafico_gastos_json|safe }}' style="display: block; box-sizing: border-box; height: 260px; width: 100%;"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="border-t border-base-200 flex flex-col mt-6 -mx-6 -mb-6 pt-4 px-6 pb-6 dark:border-base-800 bg-base-50/50 dark:bg-base-900/50">
+                    <h4 class="font-semibold text-sm text-important">Costo Estimado: {{ estado.costo_estimado|default:"$0.00" }}</h4>
+                    <p class="text-subtle text-xs">Costo Real: {{ estado.costo_real|default:"$0.00" }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico 2: Pie Chart (Cobranza y Alícuotas) -->
+        <div class="bg-white block flex flex-col grow overflow-hidden p-6 relative rounded-default shadow-xs dark:bg-base-900 dark:border-base-800 border border-base-200">
+            <div class="border-b border-base-200 flex flex-row items-center mb-6 -mt-6 -mx-6 py-4 px-6 dark:border-base-800">
+                <h2 class="font-semibold text-[15px] text-important">Estado de Cargos de Alícuota</h2>
+            </div>
+            <div class="grow relative flex flex-col justify-between">
+                <div>
+                    <div class="flex flex-col mb-4">
+                        <p class="text-subtle text-xs">Pendiente, Pago parcial, Pagado y Vencido</p>
+                    </div>
+                    <div class="flex items-center justify-center">
+                        <div class="relative w-full">
+                            <canvas class="chart" data-type="pie" data-value='{{ grafico_ingresos_json|safe }}' style="display: block; box-sizing: border-box; height: 260px; width: 100%;"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="border-t border-base-200 flex flex-col mt-6 -mx-6 -mb-6 pt-4 px-6 pb-6 dark:border-base-800 bg-base-50/50 dark:bg-base-900/50">
+                    <h4 class="font-semibold text-sm text-important">Total Recaudado: {{ estado.total_recaudado|default:"$0.00" }}</h4>
+                    <p class="text-subtle text-xs">Cumplimiento de cobro: {{ estado.porcentaje_recaudacion|default:0 }}%</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico 3: Radar Chart (Métricas Operativas) -->
+        <div class="bg-white block flex flex-col grow overflow-hidden p-6 relative rounded-default shadow-xs dark:bg-base-900 dark:border-base-800 border border-base-200">
+            <div class="border-b border-base-200 flex flex-row items-center mb-6 -mt-6 -mx-6 py-4 px-6 dark:border-base-800">
+                <h2 class="font-semibold text-[15px] text-important">Métricas Operativas (KPIs)</h2>
+            </div>
+            <div class="grow relative flex flex-col justify-between">
+                <div>
+                    <div class="flex flex-col mb-4">
+                        <p class="text-subtle text-xs">Unidades, Áreas, Limpiezas, Órdenes y Normativa</p>
+                    </div>
+                    <div class="flex items-center justify-center">
+                        <div class="relative w-full">
+                            <canvas class="chart" data-type="radar" data-value='{{ grafico_radar_json|safe }}' style="display: block; box-sizing: border-box; height: 260px; width: 100%;"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="border-t border-base-200 flex flex-col mt-6 -mx-6 -mb-6 pt-4 px-6 pb-6 dark:border-base-800 bg-base-50/50 dark:bg-base-900/50">
+                    <h4 class="font-semibold text-sm text-important">Documentos Vigentes: {{ estado.documentos_vigentes|default:0 }}</h4>
+                    <p class="text-subtle text-xs">Fragmentos normativos: {{ estado.total_fragmentos|default:0 }}</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

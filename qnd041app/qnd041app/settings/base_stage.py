@@ -580,55 +580,13 @@ UNFOLD = {
                 "collapsible": True,
                 "items": [
                     {
-                        "title": _("Edificios"),
-                        "icon": "apartment",
-                        "link": reverse_lazy("admin:building_admin_edificio_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Áreas Comunes"),
-                        "icon": "meeting_room",
-                        "link": reverse_lazy("admin:building_admin_areacomun_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Registro de Limpieza"),
-                        "icon": "cleaning_services",
-                        "link": reverse_lazy("admin:building_admin_registrolimpieza_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Órdenes de Mantenimiento"),
-                        "icon": "engineering",
-                        "link": reverse_lazy("admin:building_admin_ordenmantenimiento_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Unidades"),
-                        "icon": "domain",
-                        "link": reverse_lazy("admin:building_admin_unidad_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Cargos y Alícuotas"),
-                        "icon": "receipt_long",
-                        "link": reverse_lazy("admin:building_admin_cargoalicuota_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Documentos Normativos"),
-                        "icon": "gavel",
-                        "link": reverse_lazy("admin:building_admin_documentonormativo_changelist"),
-                        "permission": is_all,
-                    },
-                    {
-                        "title": _("Fragmentos Normativos"),
-                        "icon": "article",
-                        "link": reverse_lazy("admin:building_admin_fragmentonormativo_changelist"),
-                        "permission": is_all,
+                        "title": _("Proyectos"),
+                        "icon": "analytics",
+                        "link": lambda request: reverse_lazy("building_admin:proyectos"),
                     },
                 ],
             },
+
             {
                 "title": _("Recursos Legales (I+D)"),
                 "separator": True,

@@ -1,0 +1,153 @@
+{% extends 'unfold/layouts/base.html' %}
+{% load i18n static %}
+
+{% block title %}Entornos de Administración de Edificios | building_admin{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <div class="border-b border-base-200 flex flex-row items-center mb-6 -mt-6 -mx-6 py-4 px-6 dark:border-base-800">
+        <div class="flex flex-row items-center gap-3">
+            <div class="border border-primary-700 bg-primary-600 flex items-center h-[38px] justify-center -my-1 rounded-default text-white w-[38px] hover:bg-primary-600/80 dark:border-primary-500">
+                <span class="material-symbols-outlined">apartment</span>
+            </div>
+
+            <div class="flex flex-col">
+                <h2 class="font-semibold text-[15px] text-important">
+                    Hola {{ user.first_name|default:user.username }}
+                </h2>
+
+                <p class="text-subtle">
+                    Modelos y módulos disponibles en building_admin
+                </p>
+            </div>
+        </div>
+
+        <div class="ml-auto">
+            <a href="{% url 'building_admin:dashboard_edificios' %}" class="font-medium inline-flex group items-center gap-1 relative rounded-default justify-center whitespace-nowrap cursor-pointer px-3 py-2 border border-base-200 bg-white shadow-xs text-important dark:border-base-700 dark:bg-transparent hover:bg-base-100/80 dark:hover:bg-base-800/80">
+                Ver resumen
+            </a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+        <!-- 1. Edificio -->
+        <a href="{% url 'admin:building_admin_edificio_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Edificios</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">apartment</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">Edificio</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Gestionar &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 2. AreaComun -->
+        <a href="{% url 'admin:building_admin_areacomun_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Áreas Comunes</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">meeting_room</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">AreaComun</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 3. RegistroLimpieza -->
+        <a href="{% url 'admin:building_admin_registrolimpieza_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Registro de Limpieza</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">cleaning_services</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">RegistroLimpieza</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 4. OrdenMantenimiento -->
+        <a href="{% url 'admin:building_admin_ordenmantenimiento_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Órdenes de Mantenimiento</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">engineering</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">OrdenMantenimiento</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 5. Unidad -->
+        <a href="{% url 'admin:building_admin_unidad_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Unidades</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">domain</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">Unidad</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 6. CargoAlicuota -->
+        <a href="{% url 'admin:building_admin_cargoalicuota_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Cargos y Alícuotas</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">receipt_long</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">CargoAlicuota</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 7. DocumentoNormativo -->
+        <a href="{% url 'admin:building_admin_documentonormativo_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Documentos Normativos</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">gavel</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">DocumentoNormativo</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 8. FragmentoNormativo -->
+        <a href="{% url 'admin:building_admin_fragmentonormativo_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Fragmentos Normativos</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">article</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">FragmentoNormativo</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 9. Noveno modelo (reemplazar <noveno_modelo> por el nombre del modelo en minúsculas) -->
+
+
+    </div>
+
+</div>
+{% endblock %}

@@ -7,9 +7,9 @@ from django.contrib import admin
 app_name = 'building_admin'
 
 urlpatterns = [
-
-
+    path("proyectos/", views.proyectos, name="proyectos"),
     path("dashboard/", views.building_admin_dashboard, name="building_admin_dashboard"),
+    path("analiticas/", views.dashboard_edificios_view, name="dashboard_edificios"),
 
 ]
 

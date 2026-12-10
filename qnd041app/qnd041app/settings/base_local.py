@@ -281,10 +281,7 @@ INSTALLED_APPS = [
     'studio_leads_ai',
     #"social_media_ID",
     "social_media_A",
-     "wagtail_analytics",
-
-
-    
+     "wagtail_analytics", 
 ]
 
 #LOGINGS REDIRECT
