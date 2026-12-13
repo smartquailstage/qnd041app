@@ -299,10 +299,34 @@ def obtener_contexto_analiticas_edificio(request):
 
 
 
+import json
+from decimal import Decimal
+
+from django.contrib import admin
+from django.contrib.admin.views.decorators import staff_member_required
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
+from django.shortcuts import render
+
+from .models import (
+    AreaComun,
+    CargoAlicuota,
+    DocumentoNormativo,
+    Edificio,
+    FragmentoNormativo,
+    OrdenMantenimiento,
+    RegistroLimpieza,
+    Unidad,
+)
 
 
 @staff_member_required
 def dashboard_edificios_view(request):
+    context = {
+        **admin.site.each_context(request),
+        "title": "Administración de Edificios",
+        "modulo": "Entornos",
+    }
+
     edificio_id = request.GET.get("edificio", "").strip()
     periodo = request.GET.get("periodo", "").strip()
 
@@ -311,9 +335,14 @@ def dashboard_edificios_view(request):
     edificio_actual = None
 
     if edificio_id:
-        edificio_actual = edificios_disponibles.filter(pk=edificio_id).first()
-        if edificio_actual:
-            edificios_qs = edificios_disponibles.filter(pk=edificio_actual.pk)
+        try:
+            edificio_actual = edificios_disponibles.filter(pk=edificio_id).first()
+            if edificio_actual:
+                edificios_qs = edificios_disponibles.filter(pk=edificio_actual.pk)
+            else:
+                edificio_id = ""
+        except (ValueError, TypeError):
+            edificio_id = ""
 
     unidades_qs = Unidad.objects.filter(edificio__in=edificios_qs)
     areas_qs = AreaComun.objects.filter(edificio__in=edificios_qs)
@@ -329,8 +358,20 @@ def dashboard_edificios_view(request):
 
     if periodo:
         cargos_p = cargos_qs.filter(periodo=periodo)
-        limpiezas_p = limpiezas_qs.filter(fecha_ejecucion__startswith=periodo)
-        mantenimientos_p = mantenimientos_qs.filter(fecha_programada__startswith=periodo)
+        partes_periodo = periodo.split("-")
+        if len(partes_periodo) == 2 and partes_periodo[0].isdigit() and partes_periodo[1].isdigit():
+            anio, mes = int(partes_periodo[0]), int(partes_periodo[1])
+            limpiezas_p = limpiezas_qs.filter(
+                fecha_ejecucion__year=anio,
+                fecha_ejecucion__month=mes,
+            )
+            mantenimientos_p = mantenimientos_qs.filter(
+                fecha_programada__year=anio,
+                fecha_programada__month=mes,
+            )
+        else:
+            limpiezas_p = limpiezas_qs.filter(fecha_ejecucion__startswith=periodo)
+            mantenimientos_p = mantenimientos_qs.filter(fecha_programada__startswith=periodo)
     else:
         cargos_p = cargos_qs
         limpiezas_p = limpiezas_qs
@@ -349,7 +390,13 @@ def dashboard_edificios_view(request):
     agg_cargos = cargos_p.aggregate(
         facturado=Sum(total_cargo_expr),
         recaudado=Sum("monto_pagado"),
+        total=Count("id"),
+        pagados=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.PAGADO)),
+        pendientes=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.PENDIENTE)),
+        parciales=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.PARCIAL)),
+        vencidos=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.VENCIDO)),
     )
+
     facturado = agg_cargos["facturado"] or Decimal("0.00")
     recaudado = agg_cargos["recaudado"] or Decimal("0.00")
     saldo_pendiente = max(facturado - recaudado, Decimal("0.00"))
@@ -361,14 +408,14 @@ def dashboard_edificios_view(request):
         round(float((saldo_pendiente / facturado) * Decimal("100")), 1) if facturado > 0 else 0.0
     )
 
-    total_cargos = cargos_p.count()
+    total_cargos = agg_cargos["total"] or 0
     base_cargos = total_cargos if total_cargos > 0 else 1
 
-    pagados_cnt = cargos_p.filter(estado=CargoAlicuota.EstadoPago.PAGADO).count()
-    parcial_pend_cnt = cargos_p.filter(
-        estado__in=[CargoAlicuota.EstadoPago.PARCIAL, CargoAlicuota.EstadoPago.PENDIENTE]
-    ).count()
-    vencidos_cnt = cargos_p.filter(estado=CargoAlicuota.EstadoPago.VENCIDO).count()
+    pagados_cnt = agg_cargos["pagados"] or 0
+    pendientes_cnt = agg_cargos["pendientes"] or 0
+    parciales_cnt = agg_cargos["parciales"] or 0
+    vencidos_cnt = agg_cargos["vencidos"] or 0
+    parcial_pend_cnt = pendientes_cnt + parciales_cnt
 
     pagado_pct = round((pagados_cnt / base_cargos) * 100, 1)
     pend_parcial_pct = round((parcial_pend_cnt / base_cargos) * 100, 1)
@@ -386,25 +433,21 @@ def dashboard_edificios_view(request):
     agg_mant = mantenimientos_p.aggregate(
         estimado=Sum("costo_estimado"),
         real=Sum("costo_real"),
+        total=Count("id"),
+        preventivo=Count("id", filter=Q(tipo=OrdenMantenimiento.TipoMantenimiento.PREVENTIVO)),
+        correctivo=Count("id", filter=Q(tipo=OrdenMantenimiento.TipoMantenimiento.CORRECTIVO)),
+        pendiente=Count("id", filter=Q(estado=OrdenMantenimiento.Estado.PENDIENTE)),
+        proceso=Count("id", filter=Q(estado=OrdenMantenimiento.Estado.EN_PROCESO)),
+        cerrado=Count("id", filter=Q(estado=OrdenMantenimiento.Estado.CERRADO)),
     )
+
     costo_estimado = agg_mant["estimado"] or Decimal("0.00")
     costo_real = agg_mant["real"] or Decimal("0.00")
-
-    mant_preventivo = mantenimientos_p.filter(
-        tipo=OrdenMantenimiento.TipoMantenimiento.PREVENTIVO
-    ).count()
-    mant_correctivo = mantenimientos_p.filter(
-        tipo=OrdenMantenimiento.TipoMantenimiento.CORRECTIVO
-    ).count()
-    mant_pendiente = mantenimientos_p.filter(
-        estado=OrdenMantenimiento.Estado.PENDIENTE
-    ).count()
-    mant_proceso = mantenimientos_p.filter(
-        estado=OrdenMantenimiento.Estado.EN_PROCESO
-    ).count()
-    mant_cerrado = mantenimientos_p.filter(
-        estado=OrdenMantenimiento.Estado.CERRADO
-    ).count()
+    mant_preventivo = agg_mant["preventivo"] or 0
+    mant_correctivo = agg_mant["correctivo"] or 0
+    mant_pendiente = agg_mant["pendiente"] or 0
+    mant_proceso = agg_mant["proceso"] or 0
+    mant_cerrado = agg_mant["cerrado"] or 0
 
     limp_ok = limpiezas_p.filter(estado=RegistroLimpieza.Estado.COMPLETADA).count()
 
@@ -430,15 +473,20 @@ def dashboard_edificios_view(request):
         ],
     }
 
+    conteo_por_estado_pago = {
+        CargoAlicuota.EstadoPago.PENDIENTE: pendientes_cnt,
+        CargoAlicuota.EstadoPago.PARCIAL: parciales_cnt,
+        CargoAlicuota.EstadoPago.PAGADO: pagados_cnt,
+        CargoAlicuota.EstadoPago.VENCIDO: vencidos_cnt,
+    }
+
     grafico_ingresos = {
-        "labels": [label for _, label in CargoAlicuota.EstadoPago.choices],
+        "labels": [str(label) for _, label in CargoAlicuota.EstadoPago.choices],
         "datasets": [
             {
                 "data": [
-                    cargos_p.filter(estado=CargoAlicuota.EstadoPago.PENDIENTE).count(),
-                    cargos_p.filter(estado=CargoAlicuota.EstadoPago.PARCIAL).count(),
-                    pagados_cnt,
-                    vencidos_cnt,
+                    conteo_por_estado_pago.get(valor, 0)
+                    for valor, _ in CargoAlicuota.EstadoPago.choices
                 ],
                 "backgroundColor": [
                     "var(--color-primary-900)",
@@ -484,7 +532,7 @@ def dashboard_edificios_view(request):
         "costo_mantenimientos": f"${costo_estimado:,.2f}",
         "costo_estimado": f"${costo_estimado:,.2f}",
         "costo_real": f"${costo_real:,.2f}",
-        "total_mantenimientos": mantenimientos_p.count(),
+        "total_mantenimientos": agg_mant["total"] or 0,
         "mantenimientos_cerrados": mant_cerrado,
         "total_unidades": unidades_qs.count(),
         "limpiezas_completadas": limp_ok,
@@ -492,9 +540,7 @@ def dashboard_edificios_view(request):
         "total_fragmentos": fragmentos_count,
     }
 
-    return render(
-        request,
-        "admin/dashboard_edificios.html",
+    context.update(
         {
             "edificios_disponibles": edificios_disponibles,
             "edificio_seleccionado": edificio_id,
@@ -506,5 +552,11 @@ def dashboard_edificios_view(request):
             "grafico_gastos_json": json.dumps(grafico_gastos),
             "grafico_ingresos_json": json.dumps(grafico_ingresos),
             "grafico_radar_json": json.dumps(grafico_radar),
-        },
+        }
+    )
+
+    return render(
+        request,
+        "admin/proyectos/dashboard_edificios.html",
+        context,
     )
