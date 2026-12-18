@@ -1,0 +1,74 @@
+/* Reporte mensual: optimizado para PDF (WeasyPrint) y pantalla */
+:root{--tinta:#14283d;--azul:#1f5f8b;--verde:#2f7d6d;--gris:#5d6b78;--linea:#d8e0e7;--fondo:#f3f6f8}
+
+@page{
+  size:A4; margin:18mm 16mm 20mm;
+  @bottom-left{content:"SmartBusinessPlatforms®";font-size:8pt;color:#5d6b78}
+  @bottom-right{content:"Página " counter(page) " de " counter(pages);font-size:8pt;color:#5d6b78}
+}
+@page portada{margin:0;@bottom-left{content:none}@bottom-right{content:none}}
+@page horizontal{size:A4 landscape;margin:14mm 12mm 18mm}
+
+*{box-sizing:border-box}
+body{margin:0;font-family:"Source Sans 3","Source Sans Pro","Segoe UI",Arial,sans-serif;font-size:10.5pt;line-height:1.5;color:var(--tinta);background:#fff}
+h1,h2,h3{line-height:1.2;break-after:avoid}
+h2{font-size:18pt;margin:0 0 6mm;padding-bottom:3mm;border-bottom:2px solid var(--tinta)}
+h3{font-size:12pt;color:var(--azul);margin:7mm 0 3mm}
+article{break-before:page}
+
+/* Portada */
+#cover{page:portada;break-before:auto;position:relative;width:210mm;height:297mm;padding:34mm 22mm;background:var(--tinta);color:#fff}
+#cover h1{font-size:17pt;margin:0 0 45mm;font-weight:600}
+#cover h2{font-size:34pt;border:0;max-width:150mm;margin:0 0 8mm;padding:0}
+.periodo{font-size:14pt;color:#b9d8e8;margin:0;padding-top:6mm;border-top:3px solid var(--verde);width:120mm}
+.qr-box{position:absolute;right:22mm;top:178mm;background:#fff;padding:3mm;line-height:0}
+.qr-box img{width:32mm;height:32mm}
+.contacto{position:absolute;left:22mm;right:22mm;bottom:24mm}
+#cover address{display:inline-block;vertical-align:top;width:48%;font-style:normal;font-size:10pt}
+
+/* Índice */
+#contents ol{list-style:none;padding:0;margin:0}
+#contents li{border-bottom:1px solid var(--linea)}
+#contents a{display:block;padding:4mm 0;color:var(--tinta);text-decoration:none;font-size:12.5pt}
+#contents a::after{content:target-counter(attr(href),page);float:right;color:var(--gris)}
+
+/* Fichas de datos */
+dl{margin:0}
+.ficha div{padding:2.5mm 0;border-bottom:1px solid var(--linea);overflow:hidden}
+.ficha dt{float:left;width:35%;color:var(--gris)}
+.ficha dd{margin:0 0 0 35%;font-weight:600}
+.destacado{margin-top:8mm;padding:6mm 7mm;background:var(--fondo);border-left:4px solid var(--verde)}
+.destacado span{display:block;color:var(--gris)}
+.destacado strong{font-size:26pt}
+
+/* Indicadores */
+.kpis{font-size:0;margin:0 -1.5mm}
+.kpis div{display:inline-block;vertical-align:top;width:calc(33.33% - 3mm);margin:0 1.5mm 3mm;padding:3mm 4mm;background:var(--fondo);break-inside:avoid;font-size:10.5pt}
+.kpis dt{color:var(--gris);font-size:9pt;min-height:2.8em}
+.kpis dd{margin:0;font-size:15pt;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Tablas */
+#insumos,#mantenimientos{page:horizontal}
+table{width:100%;border-collapse:collapse;font-size:8.5pt;font-variant-numeric:tabular-nums}
+thead{display:table-header-group}
+tr{break-inside:avoid}
+th{background:var(--tinta);color:#fff;text-align:left;vertical-align:bottom;padding:2.5mm 2mm;font-weight:600}
+td{padding:2mm;border-bottom:1px solid var(--linea);vertical-align:top}
+tbody tr:nth-child(even){background:var(--fondo)}
+.num{text-align:right;white-space:nowrap}
+.vacio{padding:6mm;background:var(--fondo);color:var(--gris)}
+
+figure{margin:6mm 0;break-inside:avoid}
+figure h3{margin-top:0}
+figure img{max-width:100%;max-height:100mm}
+#verificacion img{width:45mm;height:45mm;margin-top:5mm}
+
+@media screen{
+  body{background:var(--fondo)}
+  article{max-width:1100px;margin:24px auto;padding:40px;background:#fff;overflow-x:auto}
+  #cover{width:auto;height:auto;min-height:900px;padding:70px 50px 230px}
+}
+@media screen and (max-width:700px){
+  article{margin:0 0 12px;padding:24px 18px}
+  .kpis div{width:calc(50% - 3mm)}
+}

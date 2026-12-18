@@ -10,6 +10,16 @@ urlpatterns = [
     path("proyectos/", views.proyectos, name="proyectos"),
     path("dashboard/", views.building_admin_dashboard, name="building_admin_dashboard"),
     path("analiticas/", views.dashboard_edificios_view, name="dashboard_edificios"),
+    path(
+        "edificios/<int:pk>/reporte-mensual/<str:periodo>/pdf/",
+        views.pdf_reporte_mensual_edificio,
+        name="pdf_reporte_mensual_edificio",
+    ),
+    path(
+    "reporte-mensual/seleccionar/",
+    views.seleccionar_reporte_mensual,
+    name="seleccionar_reporte_mensual",
+),
 
 ]
 

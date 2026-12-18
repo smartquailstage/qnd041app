@@ -23,10 +23,19 @@
             </div>
         </div>
 
-        <div class="ml-auto">
+        <div class="ml-auto flex items-center gap-2">
             <a href="{% url 'building_admin:dashboard_edificios' %}" class="font-medium inline-flex group items-center gap-1 relative rounded-default justify-center whitespace-nowrap cursor-pointer px-3 py-2 border border-base-200 bg-white shadow-xs text-important dark:border-base-700 dark:bg-transparent hover:bg-base-100/80 dark:hover:bg-base-800/80">
                 Ver resumen
             </a>
+            {% if edificio_pk and periodo_actual %}
+                <a href="{% url 'building_admin:pdf_reporte_mensual_edificio' pk=edificio_pk periodo=periodo_actual %}" class="font-medium inline-flex group items-center gap-1 relative rounded-default justify-center whitespace-nowrap cursor-pointer px-3 py-2 border border-base-200 bg-white shadow-xs text-important dark:border-base-700 dark:bg-transparent hover:bg-base-100/80 dark:hover:bg-base-800/80">
+                    Ver reporte
+                </a>
+            {% else %}
+                <a href="{% url 'building_admin:seleccionar_reporte_mensual' %}" class="font-medium inline-flex group items-center gap-1 relative rounded-default justify-center whitespace-nowrap cursor-pointer px-3 py-2 border border-base-200 bg-white shadow-xs text-important dark:border-base-700 dark:bg-transparent hover:bg-base-100/80 dark:hover:bg-base-800/80">
+                    Ver reporte
+                </a>
+            {% endif %}
         </div>
     </div>
 
@@ -144,8 +153,33 @@
             </div>
         </a>
 
-        <!-- 9. Noveno modelo (reemplazar <noveno_modelo> por el nombre del modelo en minúsculas) -->
+        <!-- 9. Insumo -->
+        <a href="{% url 'admin:building_admin_insumo_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Insumos</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">inventory_2</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">Insumo</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
 
+        <!-- 10. ControlInsumoMensual -->
+        <a href="{% url 'admin:building_admin_controlinsumomensual_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Control de Insumos Mensual</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">payments</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">ControlInsumoMensual</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
 
     </div>
 
