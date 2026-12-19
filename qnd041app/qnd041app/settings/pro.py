@@ -1,6 +1,6 @@
 from .base_prod import *
 import os
-from .cdn.conf import * #noqa
+
 
 
 
@@ -279,6 +279,8 @@ SOCIALACCOUNT_PROVIDERS = {
 
 from pathlib import Path
 import os
+from .cdn.conf import * #noqa
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 STATIC_ROOT = os.environ.get("STATIC_ROOT") or str(BASE_DIR / "staticfiles")
