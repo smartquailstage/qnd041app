@@ -175,15 +175,28 @@ class UnidadAdmin(ModelAdmin):
         "codigo",
         "edificio",
         "piso_o_torre",
+        "propietario_nombre",
         "alicuota_porcentaje",
+        "complemento_incluido",
+        "porcentaje_total_fmt",
+        "valor_descuento_fmt",
         "valor_asignado_fmt",
         "expensa_ordinaria_fmt",
         "expensa_extraordinaria_fmt",
     )
-    list_filter = ("edificio", "piso_o_torre")
-    search_fields = ("codigo", "piso_o_torre", "edificio__nombre", "edificio__codigo")
+    list_filter = ("edificio", "complemento_incluido", "piso_o_torre")
+    search_fields = (
+        "codigo",
+        "piso_o_torre",
+        "propietario_nombre",
+        "telefono_contacto",
+        "edificio__nombre",
+        "edificio__codigo",
+    )
     autocomplete_fields = ("edificio",)
     readonly_fields = (
+        "porcentaje_total_fmt",
+        "valor_asignado_bruto_fmt",
         "valor_asignado_fmt",
         "expensa_ordinaria_fmt",
         "expensa_extraordinaria_fmt",
@@ -191,15 +204,35 @@ class UnidadAdmin(ModelAdmin):
 
     fieldsets = (
         (
-            "Unidad y Alícuota",
+            "Unidad y Propietario",
             {
-                "fields": ("edificio", "codigo", "piso_o_torre", "alicuota_porcentaje"),
+                "fields": (
+                    "edificio",
+                    "codigo",
+                    "piso_o_torre",
+                    ("propietario_nombre", "telefono_contacto"),
+                ),
+            },
+        ),
+        (
+            "Alícuota, Complementos y Descuento",
+            {
+                "fields": (
+                    ("alicuota_porcentaje", "complemento_incluido"),
+                    (
+                        "bodega_porcentaje",
+                        "estacionamiento_porcentaje",
+                        "terraza_porcentaje",
+                    ),
+                    ("porcentaje_total_fmt", "valor_descuento"),
+                ),
             },
         ),
         (
             "Cálculo de Expensas y Participación",
             {
                 "fields": (
+                    "valor_asignado_bruto_fmt",
                     "valor_asignado_fmt",
                     "expensa_ordinaria_fmt",
                     "expensa_extraordinaria_fmt",
@@ -211,18 +244,42 @@ class UnidadAdmin(ModelAdmin):
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("edificio")
 
-    @admin.display(description="Valor Asignado")
+    @admin.display(description="% Total")
+    def porcentaje_total_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return f"{obj.porcentaje_total:.4f}%"
+
+    @admin.display(description="Descuento")
+    def valor_descuento_fmt(self, obj):
+        monto = obj.valor_descuento or Decimal("0.00")
+        return f"${monto:,.2f}"
+
+    @admin.display(description="Valor Asignado Bruto")
+    def valor_asignado_bruto_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return f"${obj.valor_asignado_proyecto_bruto:,.2f}"
+
+    @admin.display(description="Valor Asignado Neto")
     def valor_asignado_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
         monto = f"${obj.valor_asignado_proyecto:,.2f}"
         return format_html("<strong>{}</strong>", monto)
 
     @admin.display(description="Expensa Ordinaria")
     def expensa_ordinaria_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
         return f"${obj.expensa_ordinaria:,.2f}"
 
     @admin.display(description="Expensa Extraordinaria")
     def expensa_extraordinaria_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
         return f"${obj.expensa_extraordinaria:,.2f}"
+
 
 
 

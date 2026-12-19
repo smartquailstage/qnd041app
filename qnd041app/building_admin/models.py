@@ -110,6 +110,12 @@ class RegistroLimpieza(models.Model):
 
 
 class Unidad(models.Model):
+    class ComplementoChoices(models.TextChoices):
+        NINGUNO = "ninguno", "Ninguno"
+        BODEGA = "bodega", "Bodega"
+        ESTACIONAMIENTO = "estacionamiento", "Estacionamiento"
+        TERRAZA = "terraza", "Terraza"
+
     edificio = models.ForeignKey(
         Edificio,
         on_delete=models.CASCADE,
@@ -134,6 +140,42 @@ class Unidad(models.Model):
         decimal_places=4,
         validators=[MinValueValidator(Decimal("0.0000"))],
     )
+    complemento_incluido = models.CharField(
+        max_length=20,
+        choices=ComplementoChoices.choices,
+        default=ComplementoChoices.NINGUNO,
+        verbose_name="Complemento incluido",
+        help_text="Indica si la unidad incluye bodega, estacionamiento o terraza.",
+    )
+    bodega_porcentaje = models.DecimalField(
+        max_digits=6,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0.0000"))],
+        verbose_name="% Bodega",
+    )
+    estacionamiento_porcentaje = models.DecimalField(
+        max_digits=6,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0.0000"))],
+        verbose_name="% Estacionamiento",
+    )
+    terraza_porcentaje = models.DecimalField(
+        max_digits=6,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0.0000"))],
+        verbose_name="% Terraza",
+    )
+    valor_descuento = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Valor de descuento (USD)",
+        help_text="Monto descontado del valor asignado del proyecto a esta unidad.",
+    )
 
     class Meta:
         unique_together = ("edificio", "codigo")
@@ -147,6 +189,47 @@ class Unidad(models.Model):
         super().clean()
         if self.telefono_contacto:
             self.telefono_contacto = re.sub(r"[\s()-]+", "", self.telefono_contacto)
+
+        descuento = _redondear(self.valor_descuento)
+        self.valor_descuento = descuento
+
+        errores = {}
+        pct_complemento = self.porcentaje_complemento_activo
+        if self.complemento_incluido != self.ComplementoChoices.NINGUNO and pct_complemento <= Decimal("0.0000"):
+            campo_pct = f"{self.complemento_incluido}_porcentaje"
+            errores[campo_pct] = (
+                f"Ingrese el porcentaje de {self.get_complemento_incluido_display().lower()}."
+            )
+
+        if self.edificio_id:
+            valor_bruto = _redondear(
+                (self.edificio.valor_total_proyecto or CERO) * self.factor_alicuota
+            )
+            if descuento > valor_bruto:
+                errores["valor_descuento"] = (
+                    f"El descuento (${descuento}) no puede superar el valor bruto "
+                    f"asignado (${valor_bruto})."
+                )
+
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        if self.complemento_incluido == self.ComplementoChoices.NINGUNO:
+            self.bodega_porcentaje = Decimal("0.0000")
+            self.estacionamiento_porcentaje = Decimal("0.0000")
+            self.terraza_porcentaje = Decimal("0.0000")
+        elif self.complemento_incluido == self.ComplementoChoices.BODEGA:
+            self.estacionamiento_porcentaje = Decimal("0.0000")
+            self.terraza_porcentaje = Decimal("0.0000")
+        elif self.complemento_incluido == self.ComplementoChoices.ESTACIONAMIENTO:
+            self.bodega_porcentaje = Decimal("0.0000")
+            self.terraza_porcentaje = Decimal("0.0000")
+        elif self.complemento_incluido == self.ComplementoChoices.TERRAZA:
+            self.bodega_porcentaje = Decimal("0.0000")
+            self.estacionamiento_porcentaje = Decimal("0.0000")
+
+        super().save(*args, **kwargs)
 
     @property
     def telefono_e164(self) -> str:
@@ -163,13 +246,34 @@ class Unidad(models.Model):
         return num
 
     @property
+    def porcentaje_complemento_activo(self) -> Decimal:
+        mapa = {
+            self.ComplementoChoices.BODEGA: self.bodega_porcentaje,
+            self.ComplementoChoices.ESTACIONAMIENTO: self.estacionamiento_porcentaje,
+            self.ComplementoChoices.TERRAZA: self.terraza_porcentaje,
+        }
+        return mapa.get(self.complemento_incluido, Decimal("0.0000")) or Decimal("0.0000")
+
+    @property
+    def porcentaje_total(self) -> Decimal:
+        base = self.alicuota_porcentaje or Decimal("0.0000")
+        return base + self.porcentaje_complemento_activo
+
+    @property
     def factor_alicuota(self) -> Decimal:
-        return (self.alicuota_porcentaje or Decimal("0.0000")) / CIEN
+        return self.porcentaje_total / CIEN
+
+    @property
+    def valor_asignado_proyecto_bruto(self) -> Decimal:
+        valor_proyecto = self.edificio.valor_total_proyecto or CERO
+        return _redondear(valor_proyecto * self.factor_alicuota)
 
     @property
     def valor_asignado_proyecto(self) -> Decimal:
-        valor_proyecto = self.edificio.valor_total_proyecto or CERO
-        return _redondear(valor_proyecto * self.factor_alicuota)
+        bruto = self.valor_asignado_proyecto_bruto
+        descuento = _redondear(self.valor_descuento)
+        neto = bruto - descuento
+        return neto if neto > CERO else CERO
 
     def calcular_expensa_ordinaria(self, base_ordinaria: Decimal | None = None) -> Decimal:
         base = (
@@ -211,6 +315,7 @@ class Unidad(models.Model):
             "expensa_extraordinaria": extraordinaria,
             "total": _redondear(ordinaria + extraordinaria),
         }
+
 
 
 class CargoAlicuota(models.Model):
