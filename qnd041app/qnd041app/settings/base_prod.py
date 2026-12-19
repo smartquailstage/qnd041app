@@ -482,13 +482,13 @@ UNFOLD = {
             "href": lambda request: static("img/PRODUCT_LOGOS/logo_red_user.png"),
         },
     ],
-    "STYLES": [
-        lambda request: static("unfold/css/style.css"),
-        lambda request: static("css/unfold_override.css"),
-    ],
-    "SCRIPTS": [
-        lambda request: static("unfold/js/script.js"),
-    ],
+    #"STYLES": [
+    #    lambda request: static("unfold/css/style.css"),
+    #    lambda request: static("css/unfold_override.css"),
+    #],
+    #"SCRIPTS": [
+    #    lambda request: static("unfold/js/script.js"),
+    #],
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": True,
     "SHOW_BACK_BUTTON": True,
