@@ -1,0 +1,77 @@
+{% load static %}
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Comunicado #{{ comunicado.id }} — {{ edificio.nombre }}</title>
+  <link href="{% static 'css/pdf2.css' %}" rel="stylesheet">
+</head>
+<body>
+  <article class="comunicado-doc">
+    <header>
+      <div class="logo"><img src="{% static 'css/logo.png' %}" alt="SmartBusinessPlatforms"></div>
+      <h2>
+        {% if comunicado.tipo == "general" %}
+          Comunicado general — Informe de recaudación y morosidad
+        {% else %}
+          Comunicado particular — {{ comunicado.asunto }}
+        {% endif %}
+      </h2>
+      <p>
+        <strong>Edificio:</strong> {{ edificio.nombre }} ({{ edificio.codigo }})<br>
+        <strong>Fecha de emisión:</strong> {{ comunicado.fecha_emision|date:"d/m/Y" }} ·
+        <strong>Estado:</strong> {{ comunicado.get_estado_display }}
+      </p>
+    </header>
+
+    {% if comunicado.tipo == "general" %}
+      <section>
+        <h3>Resumen global de recaudación ({{ comunicado.periodo }})</h3>
+        <dl class="kpis">
+          <div><dt>Total facturado</dt><dd>${{ comunicado.total_facturado_usd|floatformat:2|intcomma }}</dd></div>
+          <div><dt>Total recaudado</dt><dd>${{ comunicado.total_recaudado_usd|floatformat:2|intcomma }}</dd></div>
+          <div><dt>% Recaudación</dt><dd>{{ comunicado.porcentaje_recaudacion|floatformat:1 }}%</dd></div>
+          <div><dt>Unidades morosas</dt><dd>{{ comunicado.unidades_morosas_count }}</dd></div>
+          <div><dt>Total morosidad</dt><dd>${{ comunicado.total_morosidad_usd|floatformat:2|intcomma }}</dd></div>
+          <div><dt>Meses acumulados</dt><dd>{{ comunicado.meses_morosidad_acumulados }}</dd></div>
+        </dl>
+
+        <h3>Detalle de unidades morosas</h3>
+        {% if lineas_morosidad %}
+          <ul>
+            {% for linea in lineas_morosidad %}
+              <li>{{ linea }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="vacio">Sin unidades morosas registradas en este comunicado.</p>
+        {% endif %}
+      </section>
+    {% else %}
+      <section>
+        <dl class="ficha">
+          <div><dt>Unidad</dt><dd>{{ comunicado.unidad.codigo }}{% if comunicado.unidad.piso_o_torre %} ({{ comunicado.unidad.piso_o_torre }}){% endif %}</dd></div>
+          <div><dt>Propietario</dt><dd>{{ propietario }}</dd></div>
+          <div><dt>Contacto</dt><dd>{{ telefono_e164|default:comunicado.unidad.telefono_contacto|default:"—" }}</dd></div>
+          <div><dt>Asunto</dt><dd>{{ comunicado.asunto }}</dd></div>
+        </dl>
+
+        <div class="cuerpo-comunicado">
+          {{ comunicado.cuerpo|linebreaks }}
+        </div>
+      </section>
+    {% endif %}
+
+    <footer>
+      <div class="verificacion">
+        {% if qr_url %}<img src="{{ qr_url }}" alt="QR de trazabilidad">{% endif %}
+        <p>
+          Administrador Operativo: <strong>Santiago Silva Mauricio</strong> — HOMEDETAIL COSD.S.A.S<br>
+          Ref. documento: <strong>COM-{{ comunicado.id }}</strong>
+        </p>
+      </div>
+    </footer>
+  </article>
+</body>
+</html>

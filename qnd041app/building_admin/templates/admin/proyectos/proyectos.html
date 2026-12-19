@@ -55,6 +55,19 @@
             </div>
         </a>
 
+        <a href="{% url 'admin:building_admin_presupuestoedificio_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Presupuestos</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">apartment</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">Edificio</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Gestionar &rarr;</span>
+            </div>
+        </a>
+
         <!-- 2. AreaComun -->
         <a href="{% url 'admin:building_admin_areacomun_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
             <div class="flex items-center justify-between">
@@ -171,6 +184,19 @@
         <a href="{% url 'admin:building_admin_controlinsumomensual_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
             <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-base-500 dark:text-base-400">Control de Insumos Mensual</span>
+                <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined text-xl">payments</span>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xs text-base-400">ControlInsumoMensual</span>
+                <span class="text-xs font-semibold text-primary-600 dark:text-primary-400 group-hover:translate-x-1 transition-transform">Ver todos &rarr;</span>
+            </div>
+        </a>
+
+        <a href="{% url 'admin:building_admin_comunicado_changelist' %}" class="block bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-xl p-5 shadow-sm hover:border-primary-500 transition-all group">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-base-500 dark:text-base-400">Comunicados</span>
                 <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 group-hover:scale-110 transition-transform">
                     <span class="material-symbols-outlined text-xl">payments</span>
                 </div>

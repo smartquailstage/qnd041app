@@ -1,20 +1,36 @@
-from django.db import models
-#from pgvector.django import VectorField
-
-
-from decimal import Decimal
-from django.core.validators import MinValueValidator
-
+import re
 from decimal import Decimal, ROUND_HALF_UP
-from django.core.validators import MinValueValidator
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
+from django.db.models import Q, Sum
+from django.utils import timezone
+
+# from pgvector.django import VectorField
 
 DOS_DECIMALES = Decimal("0.01")
+UN_DECIMAL = Decimal("0.1")
 CIEN = Decimal("100")
+CERO = Decimal("0.00")
+PORCENTAJE_CAJA_AHORRO = Decimal("0.05")
+
+PERIODO_VALIDATOR = RegexValidator(
+    regex=r"^\d{4}-(0[1-9]|1[0-2])$",
+    message="El período debe tener el formato YYYY-MM (ej. 2026-12).",
+)
+
+TELEFONO_EC_VALIDATOR = RegexValidator(
+    regex=r"^(?:\+593|593|0)(?:9\d{8}|[2-7]\d{7})$",
+    message=(
+        "Ingrese un número ecuatoriano válido sin espacios ni guiones: "
+        "móvil (09XXXXXXXX o +5939XXXXXXXX) o fijo (02XXXXXXX o +5932XXXXXXX)."
+    ),
+)
 
 
-def _redondear_moneda(valor: Decimal) -> Decimal:
-    return valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+def _redondear(valor: Decimal | None, precision: Decimal = DOS_DECIMALES) -> Decimal:
+    return (valor or CERO).quantize(precision, rounding=ROUND_HALF_UP)
 
 
 class Edificio(models.Model):
@@ -24,22 +40,22 @@ class Edificio(models.Model):
     valor_total_proyecto = models.DecimalField(
         max_digits=14,
         decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00"))],
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
         verbose_name="Valor total del proyecto",
     )
     presupuesto_expensas_ordinarias = models.DecimalField(
         max_digits=14,
         decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00"))],
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
         verbose_name="Base expensas ordinarias",
     )
     presupuesto_expensas_extraordinarias = models.DecimalField(
         max_digits=14,
         decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00"))],
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
         verbose_name="Base expensas extraordinarias",
     )
     numero_unidades = models.PositiveIntegerField(
@@ -53,7 +69,6 @@ class Edificio(models.Model):
         return self.nombre
 
 
-
 class AreaComun(models.Model):
     class TipoArea(models.TextChoices):
         LOBBY = "lobby", "Lobby y recepción"
@@ -63,7 +78,9 @@ class AreaComun(models.Model):
         JARDINES = "jardines", "Jardines y exteriores"
         OTRO = "otro", "Otra área común"
 
-    edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE, related_name="areas_comunes")
+    edificio = models.ForeignKey(
+        Edificio, on_delete=models.CASCADE, related_name="areas_comunes"
+    )
     nombre = models.CharField(max_length=120)
     tipo_area = models.CharField(max_length=30, choices=TipoArea.choices)
     frecuencia_limpieza_dias = models.PositiveIntegerField(default=1)
@@ -78,41 +95,18 @@ class RegistroLimpieza(models.Model):
         COMPLETADA = "completada", "Completada"
         OBSERVADA = "observada", "Observada"
 
-    area_comun = models.ForeignKey(AreaComun, on_delete=models.CASCADE, related_name="limpiezas")
+    area_comun = models.ForeignKey(
+        AreaComun, on_delete=models.CASCADE, related_name="limpiezas"
+    )
     fecha_ejecucion = models.DateField()
     responsable = models.CharField(max_length=120)
-    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.COMPLETADA)
+    estado = models.CharField(
+        max_length=20, choices=Estado.choices, default=Estado.COMPLETADA
+    )
     observaciones = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-fecha_ejecucion", "-id"]
-
-
-class OrdenMantenimiento(models.Model):
-    class TipoMantenimiento(models.TextChoices):
-        PREVENTIVO = "preventivo", "Preventivo"
-        CORRECTIVO = "correctivo", "Correctivo"
-
-    class Estado(models.TextChoices):
-        PENDIENTE = "pendiente", "Pendiente"
-        EN_PROCESO = "en_proceso", "En proceso"
-        CERRADO = "cerrado", "Cerrado"
-
-    edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE, related_name="mantenimientos")
-    area_comun = models.ForeignKey(
-        AreaComun, on_delete=models.SET_NULL, null=True, blank=True, related_name="mantenimientos"
-    )
-    tipo = models.CharField(max_length=20, choices=TipoMantenimiento.choices)
-    titulo = models.CharField(max_length=180)
-    descripcion = models.TextField(blank=True)
-    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PENDIENTE)
-    fecha_programada = models.DateField()
-    fecha_cierre = models.DateField(null=True, blank=True)
-    costo_estimado = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    costo_real = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-
-    class Meta:
-        ordering = ["-fecha_programada", "-id"]
 
 
 class Unidad(models.Model):
@@ -123,6 +117,18 @@ class Unidad(models.Model):
     )
     codigo = models.CharField(max_length=40)
     piso_o_torre = models.CharField(max_length=60, blank=True)
+    propietario_nombre = models.CharField(
+        max_length=160,
+        blank=True,
+        verbose_name="Nombre del propietario",
+    )
+    telefono_contacto = models.CharField(
+        max_length=16,
+        blank=True,
+        validators=[TELEFONO_EC_VALIDATOR],
+        verbose_name="Número de contacto (Ecuador)",
+        help_text="Ej. 0963521262, +593963521262 o 022345678.",
+    )
     alicuota_porcentaje = models.DecimalField(
         max_digits=6,
         decimal_places=4,
@@ -133,44 +139,55 @@ class Unidad(models.Model):
         unique_together = ("edificio", "codigo")
 
     def __str__(self):
+        if self.propietario_nombre:
+            return f"{self.edificio.codigo} - {self.codigo} ({self.propietario_nombre})"
         return f"{self.edificio.codigo} - {self.codigo}"
+
+    def clean(self):
+        super().clean()
+        if self.telefono_contacto:
+            self.telefono_contacto = re.sub(r"[\s()-]+", "", self.telefono_contacto)
+
+    @property
+    def telefono_e164(self) -> str:
+        """Devuelve el número normalizado en formato internacional +593... para WhatsApp."""
+        if not self.telefono_contacto:
+            return ""
+        num = re.sub(r"[\s()-]+", "", self.telefono_contacto)
+        if num.startswith("+593"):
+            return num
+        if num.startswith("593"):
+            return f"+{num}"
+        if num.startswith("0"):
+            return f"+593{num[1:]}"
+        return num
 
     @property
     def factor_alicuota(self) -> Decimal:
-        """Convierte el porcentaje (ej. 3.2500%) a factor decimal (0.032500)."""
         return (self.alicuota_porcentaje or Decimal("0.0000")) / CIEN
 
     @property
     def valor_asignado_proyecto(self) -> Decimal:
-        """Parte del valor total del proyecto correspondiente a la alícuota de la unidad."""
-        valor_proyecto = self.edificio.valor_total_proyecto or Decimal("0.00")
-        return _redondear_moneda(valor_proyecto * self.factor_alicuota)
+        valor_proyecto = self.edificio.valor_total_proyecto or CERO
+        return _redondear(valor_proyecto * self.factor_alicuota)
 
     def calcular_expensa_ordinaria(self, base_ordinaria: Decimal | None = None) -> Decimal:
-        """
-        Calcula la expensa ordinaria de la unidad según su porcentaje de alícuota.
-        Si no se pasa base_ordinaria, usa presupuesto_expensas_ordinarias del edificio.
-        """
         base = (
             base_ordinaria
             if base_ordinaria is not None
-            else (self.edificio.presupuesto_expensas_ordinarias or Decimal("0.00"))
+            else (self.edificio.presupuesto_expensas_ordinarias or CERO)
         )
-        return _redondear_moneda(base * self.factor_alicuota)
+        return _redondear(base * self.factor_alicuota)
 
     def calcular_expensa_extraordinaria(
         self, base_extraordinaria: Decimal | None = None
     ) -> Decimal:
-        """
-        Calcula la expensa extraordinaria de la unidad según su porcentaje de alícuota.
-        Si no se pasa base_extraordinaria, usa presupuesto_expensas_extraordinarias del edificio.
-        """
         base = (
             base_extraordinaria
             if base_extraordinaria is not None
-            else (self.edificio.presupuesto_expensas_extraordinarias or Decimal("0.00"))
+            else (self.edificio.presupuesto_expensas_extraordinarias or CERO)
         )
-        return _redondear_moneda(base * self.factor_alicuota)
+        return _redondear(base * self.factor_alicuota)
 
     @property
     def expensa_ordinaria(self) -> Decimal:
@@ -181,35 +198,19 @@ class Unidad(models.Model):
         return self.calcular_expensa_extraordinaria()
 
     def calcular_expensa_sobre_proyecto(
-        self, tasa_ordinaria: Decimal = Decimal("0.00"), tasa_extraordinaria: Decimal = Decimal("0.00")
+        self,
+        tasa_ordinaria: Decimal = CERO,
+        tasa_extraordinaria: Decimal = CERO,
     ) -> dict[str, Decimal]:
-        """
-        Variante cuando los montos ordinarios/extraordinarios se expresan como proporción
-        o tasa directa sobre `valor_asignado_proyecto` (por ejemplo 0.005 = 0.5%).
-        """
         asignado = self.valor_asignado_proyecto
-        ordinaria = _redondear_moneda(asignado * tasa_ordinaria)
-        extraordinaria = _redondear_moneda(asignado * tasa_extraordinaria)
+        ordinaria = _redondear(asignado * tasa_ordinaria)
+        extraordinaria = _redondear(asignado * tasa_extraordinaria)
         return {
             "valor_asignado_proyecto": asignado,
             "expensa_ordinaria": ordinaria,
             "expensa_extraordinaria": extraordinaria,
-            "total": _redondear_moneda(ordinaria + extraordinaria),
+            "total": _redondear(ordinaria + extraordinaria),
         }
-
-
-from decimal import Decimal, ROUND_HALF_UP
-from django.db import models
-from django.utils import timezone
-
-DOS_DECIMALES = Decimal("0.01")
-UN_DECIMAL = Decimal("0.1")
-CIEN = Decimal("100")
-
-
-
-def _redondear(valor: Decimal, precision: Decimal = DOS_DECIMALES) -> Decimal:
-    return valor.quantize(precision, rounding=ROUND_HALF_UP)
 
 
 class CargoAlicuota(models.Model):
@@ -224,16 +225,20 @@ class CargoAlicuota(models.Model):
         on_delete=models.CASCADE,
         related_name="cargos_alicuota",
     )
-    periodo = models.CharField(max_length=7, help_text="Formato YYYY-MM")
+    periodo = models.CharField(
+        max_length=7,
+        validators=[PERIODO_VALIDATOR],
+        help_text="Formato YYYY-MM",
+    )
     monto_alicuota = models.DecimalField(max_digits=12, decimal_places=2)
     monto_expensas_extra = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0
+        max_digits=12, decimal_places=2, default=CERO
     )
     saldo_pendiente_anterior = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00"))],
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
         verbose_name="Saldo pendiente anterior",
         help_text="Saldo arrastrado de períodos anteriores no liquidado.",
     )
@@ -243,9 +248,7 @@ class CargoAlicuota(models.Model):
         verbose_name="Meses de morosidad",
         help_text="Cantidad de meses acumulados en mora.",
     )
-    monto_pagado = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0
-    )
+    monto_pagado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
     estado = models.CharField(
         max_length=20,
         choices=EstadoPago.choices,
@@ -262,48 +265,36 @@ class CargoAlicuota(models.Model):
 
     @property
     def monto_periodo(self) -> Decimal:
-        """Total facturado solo del período actual (alícuota + expensas extra)."""
-        alicuota = self.monto_alicuota or Decimal("0.00")
-        extra = self.monto_expensas_extra or Decimal("0.00")
-        return _redondear(alicuota + extra)
+        return _redondear((self.monto_alicuota or CERO) + (self.monto_expensas_extra or CERO))
 
     @property
     def monto_total(self) -> Decimal:
-        """Total exigible (período actual + saldo pendiente anterior)."""
-        anterior = self.saldo_pendiente_anterior or Decimal("0.00")
-        return _redondear(self.monto_periodo + anterior)
+        return _redondear(self.monto_periodo + (self.saldo_pendiente_anterior or CERO))
 
     @property
     def saldo_pendiente_periodo(self) -> Decimal:
-        """Saldo restante del período actual descontando monto_pagado."""
-        pagado = self.monto_pagado or Decimal("0.00")
-        restante = self.monto_periodo - pagado
-        return _redondear(restante) if restante > Decimal("0.00") else Decimal("0.00")
+        restante = self.monto_periodo - (self.monto_pagado or CERO)
+        return _redondear(restante) if restante > CERO else CERO
 
     @property
     def saldo_pendiente(self) -> Decimal:
-        """Saldo total pendiente (período + saldo anterior - monto pagado)."""
-        pagado = self.monto_pagado or Decimal("0.00")
-        restante = self.monto_total - pagado
-        return _redondear(restante) if restante > Decimal("0.00") else Decimal("0.00")
+        restante = self.monto_total - (self.monto_pagado or CERO)
+        return _redondear(restante) if restante > CERO else CERO
 
     @property
     def esta_pagado_completo(self) -> bool:
-        """Indica si el cargo y el saldo anterior están cubiertos al 100 %."""
-        return self.saldo_pendiente == Decimal("0.00")
+        return self.saldo_pendiente == CERO
 
     @property
     def tiene_vencidos(self) -> bool:
-        """
-        Indica si hay deuda vencida por meses de morosidad, estado explícito
-        o fecha_vencimiento pasada con saldo pendiente.
-        """
         if self.esta_pagado_completo:
             return False
         if (self.meses_morosidad or 0) > 0:
             return True
         hoy = timezone.localdate()
-        vencido_por_fecha = bool(self.fecha_vencimiento and self.fecha_vencimiento < hoy)
+        vencido_por_fecha = bool(
+            self.fecha_vencimiento and self.fecha_vencimiento < hoy
+        )
         return self.estado == self.EstadoPago.VENCIDO or vencido_por_fecha
 
     @property
@@ -321,57 +312,22 @@ class CargoAlicuota(models.Model):
     @property
     def porcentaje_pagado(self) -> Decimal:
         total = self.monto_total
-        if total <= Decimal("0.00"):
+        if total <= CERO:
             return CIEN
-        pagado = self.monto_pagado or Decimal("0.00")
+        pagado = self.monto_pagado or CERO
         if pagado >= total:
             return CIEN
-        if pagado <= Decimal("0.00"):
+        if pagado <= CERO:
             return Decimal("0.0")
         return _redondear((pagado / total) * CIEN, UN_DECIMAL)
 
     @property
     def porcentaje_faltante(self) -> Decimal:
         total = self.monto_total
-        if total <= Decimal("0.00") or self.esta_pagado_completo:
+        if total <= CERO or self.esta_pagado_completo:
             return Decimal("0.0")
         faltante = (self.saldo_pendiente / total) * CIEN
         return _redondear(min(max(faltante, Decimal("0.0")), CIEN), UN_DECIMAL)
-
-
-    @property
-    def esta_al_dia(self) -> bool:
-        """Indica si el cargo está pagado o no tiene vencidos pendientes."""
-        return not self.tiene_vencidos
-
-    @property
-    def estado_al_dia_display(self) -> str:
-        """Etiqueta legible: 'Al día' o 'Tiene vencidos'."""
-        return "Al día" if self.esta_al_dia else "Tiene vencidos"
-
-    @property
-    def porcentaje_pagado(self) -> Decimal:
-        """Porcentaje del cargo ya cubierto (0.0 a 100.0)."""
-        total = self.monto_total
-        if total <= Decimal("0.00"):
-            return CIEN
-        pagado = self.monto_pagado or Decimal("0.00")
-        if pagado >= total:
-            return CIEN
-        if pagado <= Decimal("0.00"):
-            return Decimal("0.0")
-        pct = (pagado / total) * CIEN
-        return _redondear(min(pct, CIEN), UN_DECIMAL)
-
-    @property
-    def porcentaje_faltante(self) -> Decimal:
-        """Porcentaje faltante para llegar al 100.0 % del pago."""
-        total = self.monto_total
-        if total <= Decimal("0.00") or self.saldo_pendiente == Decimal("0.00"):
-            return Decimal("0.0")
-        faltante = (self.saldo_pendiente / total) * CIEN
-        return _redondear(min(max(faltante, Decimal("0.0")), CIEN), UN_DECIMAL)
-
 
 
 class DocumentoNormativo(models.Model):
@@ -380,7 +336,11 @@ class DocumentoNormativo(models.Model):
         REGLAMENTO = "reglamento_interno", "Reglamento Interno"
 
     edificio = models.ForeignKey(
-        Edificio, on_delete=models.CASCADE, null=True, blank=True, related_name="documentos_normativos"
+        Edificio,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="documentos_normativos",
     )
     tipo_documento = models.CharField(max_length=40, choices=TipoDoc.choices)
     titulo = models.CharField(max_length=200)
@@ -397,12 +357,286 @@ class FragmentoNormativo(models.Model):
     )
     referencia = models.CharField(max_length=120, help_text="Ej. Art. 14 / Capítulo III")
     contenido = models.TextField()
-    #embedding = VectorField(dimensions=768, null=True, blank=True)
+    # embedding = VectorField(dimensions=768, null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["referencia"])]
 
 
+class PresupuestoEdificio(models.Model):
+    class Estado(models.TextChoices):
+        BORRADOR = "borrador", "Borrador"
+        APROBADO = "aprobado", "Aprobado"
+        CERRADO = "cerrado", "Cerrado"
+
+    edificio = models.ForeignKey(
+        Edificio,
+        on_delete=models.CASCADE,
+        related_name="presupuestos",
+    )
+    anio = models.PositiveSmallIntegerField(
+        verbose_name="Año del período",
+        help_text="Ejemplo: 2026, 2027",
+    )
+    flujo_disponible_usd = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Flujo disponible total (USD)",
+        help_text="Ingreso o liquidez proyectada disponible para el período anual.",
+    )
+    estado = models.CharField(
+        max_length=16,
+        choices=Estado.choices,
+        default=Estado.BORRADOR,
+    )
+    observaciones = models.TextField(blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("edificio", "anio")
+        ordering = ["-anio", "edificio__codigo"]
+        verbose_name = "Presupuesto de edificio"
+        verbose_name_plural = "Presupuestos de edificios"
+
+    def __str__(self):
+        return f"{self.edificio.codigo} — Presupuesto {self.anio}"
+
+    @property
+    def total_egresos_usd(self) -> Decimal:
+        total = self.renglones.aggregate(total=Sum("monto_usd"))["total"]
+        return _redondear(total)
+
+    @property
+    def caja_ahorro_usd(self) -> Decimal:
+        return _redondear((self.flujo_disponible_usd or CERO) * PORCENTAJE_CAJA_AHORRO)
+
+    @property
+    def flujo_neto_operativo_usd(self) -> Decimal:
+        return _redondear((self.flujo_disponible_usd or CERO) - self.caja_ahorro_usd)
+
+    @property
+    def superavit_o_deficit_usd(self) -> Decimal:
+        return _redondear(self.flujo_neto_operativo_usd - self.total_egresos_usd)
+
+    def total_por_categoria(self, categoria: str) -> Decimal:
+        total = self.renglones.filter(categoria=categoria).aggregate(
+            total=Sum("monto_usd")
+        )["total"]
+        return _redondear(total)
+
+
+class RenglonPresupuestoEdificio(models.Model):
+    class Categoria(models.TextChoices):
+        MANTENIMIENTOS = "mantenimientos", "Mantenimientos"
+        SERVICIOS_BASICOS = "servicios_basicos", "Servicios básicos"
+        SERVICIOS = "servicios", "Servicios"
+        VARIOS = "varios", "Varios"
+
+    class RubroMantenimiento(models.TextChoices):
+        ASCENSORES = "ascensores", "Ascensores"
+        PUERTAS = "puertas", "Puertas"
+        GENERAL = "general", "General"
+        BOMBAS_PRESION = "bombas_presion", "Bombas de presión"
+        CERCA_PERIMETRAL = "cerca_perimetral", "Cerca perimetral"
+        CAMARAS = "camaras", "Cámaras"
+        CISTERNA = "cisterna", "Cisterna"
+        GIMNASIO = "gimnasio", "Gimnasio"
+        SISTEMA_HIDRONEUMATICO = "sistema_hidroneumatico", "Sistema hidroneumático"
+        JARDINES = "jardines", "Jardines"
+        EXTINTORES = "extintores", "Extintores"
+        GENERADOR = "generador", "Generador"
+        CONTROL_PLAGAS = "control_plagas", "Control de plagas"
+
+    class RubroServicioBasico(models.TextChoices):
+        EMPRESA_ELECTRICA = "empresa_electrica", "Empresa eléctrica"
+        AGUA_POTABLE = "agua_potable", "Empresa de agua potable"
+        RECOLECCION_BASURA = "recoleccion_basura", "Tasa de recolección de basura"
+
+    class RubroServicio(models.TextChoices):
+        ADMINISTRACION = "administracion", "Administración"
+        SEGURIDAD_VIGILANCIA = "seguridad_vigilancia", "Seguridad y vigilancia"
+        SEGUROS = "seguros", "Seguros"
+        LEGALES = "legales", "Legales"
+        LIMPIEZA = "limpieza", "Limpieza"
+
+    class RubroVarios(models.TextChoices):
+        SUMINISTROS_LIMPIEZA = "suministros_limpieza", "Suministros de limpieza"
+        GASTOS_BANCARIOS = "gastos_bancarios", "Gastos bancarios"
+        COMBUSTIBLE_GENERADOR = "combustible_generador", "Combustible de generador"
+        FONDO_ROTATIVO = "fondo_rotativo", "Fondo rotativo"
+        CHEQUERA = "chequera", "Chequera"
+
+    presupuesto = models.ForeignKey(
+        PresupuestoEdificio,
+        on_delete=models.CASCADE,
+        related_name="renglones",
+    )
+    categoria = models.CharField(
+        max_length=24,
+        choices=Categoria.choices,
+        verbose_name="Categoría",
+    )
+    rubro_mantenimiento = models.CharField(
+        max_length=32,
+        choices=RubroMantenimiento.choices,
+        blank=True,
+        verbose_name="Rubro de mantenimiento",
+    )
+    rubro_servicio_basico = models.CharField(
+        max_length=32,
+        choices=RubroServicioBasico.choices,
+        blank=True,
+        verbose_name="Rubro de servicio básico",
+    )
+    rubro_servicio = models.CharField(
+        max_length=32,
+        choices=RubroServicio.choices,
+        blank=True,
+        verbose_name="Rubro de servicio",
+    )
+    rubro_varios = models.CharField(
+        max_length=32,
+        choices=RubroVarios.choices,
+        blank=True,
+        verbose_name="Rubro de varios",
+    )
+    monto_usd = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Monto anual (USD)",
+    )
+    notas = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["categoria", "id"]
+        verbose_name = "Rubro de presupuesto"
+        verbose_name_plural = "Rubros de presupuesto"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria", "rubro_mantenimiento"],
+                condition=Q(categoria="mantenimientos"),
+                name="uniq_presupuesto_mant_rubro",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria", "rubro_servicio_basico"],
+                condition=Q(categoria="servicios_basicos"),
+                name="uniq_presupuesto_basico_rubro",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria", "rubro_servicio"],
+                condition=Q(categoria="servicios"),
+                name="uniq_presupuesto_serv_rubro",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria", "rubro_varios"],
+                condition=Q(categoria="varios"),
+                name="uniq_presupuesto_varios_rubro",
+            ),
+        ]
+
+    @property
+    def codigo_rubro(self) -> str:
+        mapa = {
+            self.Categoria.MANTENIMIENTOS: self.rubro_mantenimiento,
+            self.Categoria.SERVICIOS_BASICOS: self.rubro_servicio_basico,
+            self.Categoria.SERVICIOS: self.rubro_servicio,
+            self.Categoria.VARIOS: self.rubro_varios,
+        }
+        return mapa.get(self.categoria, "")
+
+    @property
+    def rubro_display(self) -> str:
+        mapa = {
+            self.Categoria.MANTENIMIENTOS: self.get_rubro_mantenimiento_display,
+            self.Categoria.SERVICIOS_BASICOS: self.get_rubro_servicio_basico_display,
+            self.Categoria.SERVICIOS: self.get_rubro_servicio_display,
+            self.Categoria.VARIOS: self.get_rubro_varios_display,
+        }
+        fn = mapa.get(self.categoria)
+        return fn() if fn else "—"
+
+    def clean(self):
+        super().clean()
+        campos = {
+            self.Categoria.MANTENIMIENTOS: "rubro_mantenimiento",
+            self.Categoria.SERVICIOS_BASICOS: "rubro_servicio_basico",
+            self.Categoria.SERVICIOS: "rubro_servicio",
+            self.Categoria.VARIOS: "rubro_varios",
+        }
+        campo_activo = campos.get(self.categoria)
+        if not campo_activo:
+            raise ValidationError({"categoria": "Categoría inválida."})
+
+        errores = {}
+        for cat, nombre_campo in campos.items():
+            valor = getattr(self, nombre_campo)
+            if cat == self.categoria and not valor:
+                errores[nombre_campo] = "Debe seleccionar un rubro para esta categoría."
+            elif cat != self.categoria and valor:
+                errores[nombre_campo] = "No aplica para la categoría seleccionada."
+
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        self.monto_usd = _redondear(self.monto_usd)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.get_categoria_display()} — {self.rubro_display}: ${self.monto_usd:,.2f}"
+
+
+class OrdenMantenimiento(models.Model):
+    class TipoMantenimiento(models.TextChoices):
+        PREVENTIVO = "preventivo", "Preventivo"
+        CORRECTIVO = "correctivo", "Correctivo"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        EN_PROCESO = "en_proceso", "En proceso"
+        CERRADO = "cerrado", "Cerrado"
+
+    edificio = models.ForeignKey(
+        Edificio, on_delete=models.CASCADE, related_name="mantenimientos"
+    )
+    area_comun = models.ForeignKey(
+        AreaComun,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mantenimientos",
+    )
+    rubro = models.CharField(
+        max_length=32,
+        choices=RenglonPresupuestoEdificio.RubroMantenimiento.choices,
+        default=RenglonPresupuestoEdificio.RubroMantenimiento.GENERAL,
+        db_index=True,
+        verbose_name="Rubro de mantenimiento",
+        help_text="Alineado con el catálogo de egresos del presupuesto anual.",
+    )
+    tipo = models.CharField(max_length=20, choices=TipoMantenimiento.choices)
+    titulo = models.CharField(max_length=180)
+    descripcion = models.TextField(blank=True)
+    estado = models.CharField(
+        max_length=20, choices=Estado.choices, default=Estado.PENDIENTE
+    )
+    fecha_programada = models.DateField()
+    fecha_cierre = models.DateField(null=True, blank=True)
+    costo_estimado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    costo_real = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["-fecha_programada", "-id"]
+
+    def __str__(self):
+        return f"[{self.get_rubro_display()}] {self.titulo}"
 
 
 class Insumo(models.Model):
@@ -410,7 +644,7 @@ class Insumo(models.Model):
         LIMPIEZA = "limpieza", "Limpieza e higiene"
         ILUMINACION = "iluminacion", "Iluminación y eléctrico"
         PLOMERIA = "plomeria", "Plomería y bombeo"
-        JARDINERIA = "jardinería", "Jardinería y exteriores"
+        JARDINERIA = "jardineria", "Jardinería y exteriores"
         SEGURIDAD = "seguridad", "Seguridad y accesos"
         GASTO_VARIABLE = "gasto_variable", "Otro gasto variable"
 
@@ -419,11 +653,18 @@ class Insumo(models.Model):
         AreaComun, on_delete=models.SET_NULL, null=True, blank=True, related_name="insumos"
     )
     nombre = models.CharField(max_length=140)
-    categoria = models.CharField(max_length=30, choices=Categoria.choices, default=Categoria.LIMPIEZA)
-    unidad_medida = models.CharField(max_length=30, default="unidad", help_text="Ej. litro, galón, caja, unidad, global")
-    stock_minimo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    categoria = models.CharField(
+        max_length=30, choices=Categoria.choices, default=Categoria.LIMPIEZA
+    )
+    unidad_medida = models.CharField(
+        max_length=30,
+        default="unidad",
+        help_text="Ej. litro, galón, caja, unidad, global",
+    )
+    stock_minimo = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
     prorrateable_alicuota = models.BooleanField(
-        default=True, help_text="Indica si el gasto variable se prorratea entre unidades según alícuota"
+        default=True,
+        help_text="Indica si el gasto variable se prorratea entre unidades según alícuota",
     )
     activo = models.BooleanField(default=True)
 
@@ -436,7 +677,9 @@ class Insumo(models.Model):
 
 
 class ControlInsumoMensual(models.Model):
-    insumo = models.ForeignKey(Insumo, on_delete=models.CASCADE, related_name="controles_mensuales")
+    insumo = models.ForeignKey(
+        Insumo, on_delete=models.CASCADE, related_name="controles_mensuales"
+    )
     orden_mantenimiento = models.ForeignKey(
         OrdenMantenimiento,
         on_delete=models.SET_NULL,
@@ -444,15 +687,23 @@ class ControlInsumoMensual(models.Model):
         blank=True,
         related_name="insumos_consumidos",
     )
-    periodo = models.CharField(max_length=7, help_text="Formato YYYY-MM")
-    stock_inicial = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    cantidad_comprada = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    cantidad_consumida = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    stock_final = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    monto_gasto_variable = models.DecimalField(
-        max_digits=12, decimal_places=2, help_text="Costo total del insumo o gasto variable en el período"
+    periodo = models.CharField(
+        max_length=7,
+        validators=[PERIODO_VALIDATOR],
+        help_text="Formato YYYY-MM",
     )
-    comprobante = models.CharField(max_length=80, blank=True, help_text="Nro. de factura o recibo")
+    stock_inicial = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    cantidad_comprada = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    cantidad_consumida = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    stock_final = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    monto_gasto_variable = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Costo total del insumo o gasto variable en el período",
+    )
+    comprobante = models.CharField(
+        max_length=80, blank=True, help_text="Nro. de factura o recibo"
+    )
     observaciones = models.TextField(blank=True)
 
     class Meta:
@@ -461,3 +712,177 @@ class ControlInsumoMensual(models.Model):
 
     def __str__(self):
         return f"{self.insumo} ({self.periodo})"
+
+
+
+class Comunicado(models.Model):
+    class Tipo(models.TextChoices):
+        GENERAL = "general", "General"
+        PARTICULAR = "particular", "Particular"
+
+    class Estado(models.TextChoices):
+        BORRADOR = "borrador", "Borrador"
+        EMITIDO = "emitido", "Emitido"
+        ENVIADO = "enviado", "Enviado"
+
+    edificio = models.ForeignKey(
+        Edificio,
+        on_delete=models.CASCADE,
+        related_name="comunicados",
+    )
+    tipo = models.CharField(
+        max_length=16,
+        choices=Tipo.choices,
+        default=Tipo.GENERAL,
+        db_index=True,
+        verbose_name="Tipo de comunicado",
+    )
+    estado = models.CharField(
+        max_length=16,
+        choices=Estado.choices,
+        default=Estado.BORRADOR,
+    )
+    fecha_emision = models.DateField(default=timezone.localdate)
+
+    # --- Campos para comunicado GENERAL (informe global y morosidad) ---
+    periodo = models.CharField(
+        max_length=7,
+        blank=True,
+        validators=[PERIODO_VALIDATOR],
+        help_text="Formato YYYY-MM (ej. 2026-12).",
+    )
+    total_facturado_usd = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Total facturado (USD)",
+    )
+    total_recaudado_usd = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Total recaudado de expensas (USD)",
+    )
+    porcentaje_recaudacion = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="% de recaudación",
+    )
+    unidades_morosas_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Cantidad de unidades morosas",
+    )
+    total_morosidad_usd = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Valor total de morosidad (USD)",
+    )
+    meses_morosidad_acumulados = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Meses de morosidad acumulados",
+    )
+    unidades_morosas_detalle = models.TextField(
+        blank=True,
+        verbose_name="Detalle de unidades morosas y valores",
+        help_text="Ej. Apto 302 (Juan Pérez): $240.00 (2 m) — uno por línea.",
+    )
+
+    # --- Campos para comunicado PARTICULAR ---
+    unidad = models.ForeignKey(
+        Unidad,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="comunicados",
+        verbose_name="Unidad",
+    )
+    propietario_nombre = models.CharField(
+        max_length=160,
+        blank=True,
+        verbose_name="Nombre del propietario",
+    )
+    asunto = models.CharField(
+        max_length=200,
+        blank=True,
+        verbose_name="Asunto",
+    )
+    cuerpo = models.TextField(
+        blank=True,
+        verbose_name="Contenido del comunicado",
+    )
+
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-fecha_emision", "-id"]
+        verbose_name = "Comunicado"
+        verbose_name_plural = "Comunicados"
+
+    def __str__(self):
+        if self.tipo == self.Tipo.PARTICULAR:
+            ref = self.unidad.codigo if self.unidad else "Sin unidad"
+            return f"[Particular] {self.edificio.codigo} — {ref}: {self.asunto or 'Sin asunto'}"
+        return f"[General] {self.edificio.codigo} — Informe {self.periodo or 's/p'}"
+
+    def clean(self):
+        super().clean()
+        errores = {}
+
+        if self.unidad and self.unidad.edificio_id != self.edificio_id:
+            errores["unidad"] = "La unidad seleccionada no pertenece al edificio indicado."
+
+        if self.tipo == self.Tipo.PARTICULAR:
+            if not self.unidad:
+                errores["unidad"] = "Seleccione una unidad para el comunicado particular."
+            nombre_prop = (self.propietario_nombre or "").strip()
+            if not nombre_prop and self.unidad:
+                nombre_prop = (self.unidad.propietario_nombre or "").strip()
+            if not nombre_prop:
+                errores["propietario_nombre"] = "Indique el nombre del propietario."
+            if not (self.asunto or "").strip():
+                errores["asunto"] = "El asunto es obligatorio en comunicados particulares."
+            if not (self.cuerpo or "").strip():
+                errores["cuerpo"] = "El texto del comunicado es obligatorio."
+        else:
+            if not (self.periodo or "").strip():
+                errores["periodo"] = "El período (YYYY-MM) es obligatorio en comunicados generales."
+            if (self.total_recaudado_usd or CERO) > (self.total_facturado_usd or CERO) and (self.total_facturado_usd or CERO) > CERO:
+                # Permite pagos arrastrados sin bloquear, pero avisa si prefieres estricta validación
+                pass
+
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        if self.tipo == self.Tipo.PARTICULAR:
+            if self.unidad and not (self.propietario_nombre or "").strip():
+                self.propietario_nombre = self.unidad.propietario_nombre or ""
+            self.total_facturado_usd = CERO
+            self.total_recaudado_usd = CERO
+            self.porcentaje_recaudacion = CERO
+            self.unidades_morosas_count = 0
+            self.total_morosidad_usd = CERO
+            self.meses_morosidad_acumulados = 0
+            self.unidades_morosas_detalle = ""
+        else:
+            self.total_facturado_usd = _redondear(self.total_facturado_usd)
+            self.total_recaudado_usd = _redondear(self.total_recaudado_usd)
+            self.total_morosidad_usd = _redondear(self.total_morosidad_usd)
+            if self.total_facturado_usd > CERO:
+                pct = (self.total_recaudado_usd / self.total_facturado_usd) * CIEN
+                self.porcentaje_recaudacion = _redondear(pct)
+            else:
+                self.porcentaje_recaudacion = CERO
+            self.unidad = None
+            self.propietario_nombre = ""
+            self.asunto = ""
+            self.cuerpo = ""
+
+        super().save(*args, **kwargs)

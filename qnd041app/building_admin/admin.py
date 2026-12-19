@@ -464,3 +464,360 @@ class ControlInsumoMensualAdmin(ModelAdmin):
             - (obj.cantidad_consumida or 0)
         )
         return stock_actual < (obj.insumo.stock_minimo or 0)
+
+
+from decimal import Decimal
+
+from django.contrib import admin
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
+from unfold.admin import ModelAdmin, TabularInline
+
+from .models import PresupuestoEdificio, RenglonPresupuestoEdificio
+
+
+class RenglonPresupuestoEdificioInline(TabularInline):
+    model = RenglonPresupuestoEdificio
+    extra = 1
+    fields = (
+        "categoria",
+        "rubro_mantenimiento",
+        "rubro_servicio_basico",
+        "rubro_servicio",
+        "rubro_varios",
+        "monto_usd",
+        "notas",
+    )
+    ordering = ("categoria", "id")
+
+
+@admin.register(PresupuestoEdificio)
+class PresupuestoEdificioAdmin(ModelAdmin):
+    list_display = (
+        "edificio",
+        "anio",
+        "estado",
+        "flujo_disponible_fmt",
+        "caja_ahorro_fmt",
+        "flujo_neto_fmt",
+        "total_egresos_fmt",
+        "resultado_badge",
+        "actualizado_en",
+    )
+    list_filter = ("estado", "anio", "edificio")
+    search_fields = ("edificio__nombre", "edificio__codigo", "anio", "observaciones")
+    autocomplete_fields = ("edificio",)
+    list_editable = ("estado",)
+    inlines = [RenglonPresupuestoEdificioInline]
+    readonly_fields = (
+        "total_egresos_fmt",
+        "caja_ahorro_fmt",
+        "flujo_neto_fmt",
+        "resultado_badge",
+        "total_mantenimientos_fmt",
+        "total_servicios_basicos_fmt",
+        "total_servicios_fmt",
+        "total_varios_fmt",
+        "creado_en",
+        "actualizado_en",
+    )
+
+    fieldsets = (
+        (
+            "Edificio y Período",
+            {
+                "fields": ("edificio", "anio", "estado", "observaciones"),
+            },
+        ),
+        (
+            "Flujo y Reserva de Ahorro (5%)",
+            {
+                "fields": (
+                    "flujo_disponible_usd",
+                    "caja_ahorro_fmt",
+                    "flujo_neto_fmt",
+                ),
+            },
+        ),
+        (
+            "Resumen de Egresos y Balance Anual",
+            {
+                "fields": (
+                    "total_mantenimientos_fmt",
+                    "total_servicios_basicos_fmt",
+                    "total_servicios_fmt",
+                    "total_varios_fmt",
+                    "total_egresos_fmt",
+                    "resultado_badge",
+                ),
+            },
+        ),
+        (
+            "Auditoría",
+            {
+                "fields": ("creado_en", "actualizado_en"),
+                "classes": ("collapse",),
+            },
+        ),
+    )
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("edificio")
+            .prefetch_related("renglones")
+        )
+
+    @admin.display(description=_("Flujo disponible"))
+    def flujo_disponible_fmt(self, obj):
+        return f"${obj.flujo_disponible_usd:,.2f}"
+
+    @admin.display(description=_("Caja ahorro (5%)"))
+    def caja_ahorro_fmt(self, obj):
+        return f"${obj.caja_ahorro_usd:,.2f}"
+
+    @admin.display(description=_("Flujo neto operativo"))
+    def flujo_neto_fmt(self, obj):
+        return f"${obj.flujo_neto_operativo_usd:,.2f}"
+
+    @admin.display(description=_("Total egresos"))
+    def total_egresos_fmt(self, obj):
+        return format_html("<strong>{}</strong>", f"${obj.total_egresos_usd:,.2f}")
+
+    @admin.display(description=_("Mantenimientos"))
+    def total_mantenimientos_fmt(self, obj):
+        total = obj.total_por_categoria(RenglonPresupuestoEdificio.Categoria.MANTENIMIENTOS)
+        return f"${total:,.2f}"
+
+    @admin.display(description=_("Servicios básicos"))
+    def total_servicios_basicos_fmt(self, obj):
+        total = obj.total_por_categoria(RenglonPresupuestoEdificio.Categoria.SERVICIOS_BASICOS)
+        return f"${total:,.2f}"
+
+    @admin.display(description=_("Servicios"))
+    def total_servicios_fmt(self, obj):
+        total = obj.total_por_categoria(RenglonPresupuestoEdificio.Categoria.SERVICIOS)
+        return f"${total:,.2f}"
+
+    @admin.display(description=_("Varios"))
+    def total_varios_fmt(self, obj):
+        total = obj.total_por_categoria(RenglonPresupuestoEdificio.Categoria.VARIOS)
+        return f"${total:,.2f}"
+
+    @admin.display(description=_("Balance"))
+    def resultado_badge(self, obj):
+        diff = obj.superavit_o_deficit_usd
+        monto = f"${abs(diff):,.2f}"
+        if diff > Decimal("0.00"):
+            return format_html(
+                '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Superávit {}</span>',
+                monto,
+            )
+        if diff < Decimal("0.00"):
+            return format_html(
+                '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">Déficit {}</span>',
+                monto,
+            )
+        return format_html(
+            '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Equilibrio ($0.00)</span>'
+        )
+
+
+@admin.register(RenglonPresupuestoEdificio)
+class RenglonPresupuestoEdificioAdmin(ModelAdmin):
+    list_display = (
+        "presupuesto",
+        "categoria",
+        "rubro_col",
+        "monto_usd_fmt",
+        "notas",
+    )
+    list_filter = ("categoria", "presupuesto__anio", "presupuesto__edificio")
+    search_fields = (
+        "presupuesto__edificio__nombre",
+        "presupuesto__edificio__codigo",
+        "notas",
+    )
+    autocomplete_fields = ("presupuesto",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            "presupuesto", "presupuesto__edificio"
+        )
+
+    @admin.display(description=_("Rubro"))
+    def rubro_col(self, obj):
+        return obj.rubro_display
+
+    @admin.display(description=_("Monto anual (USD)"))
+    def monto_usd_fmt(self, obj):
+        return f"${obj.monto_usd:,.2f}"
+
+
+from django.contrib import admin
+from django.urls import NoReverseMatch, path, reverse
+from django.utils.html import format_html
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+
+from .models import Comunicado
+from .views import pdf_comunicado
+
+
+@admin.register(Comunicado)
+class ComunicadoAdmin(ModelAdmin):
+    list_display = (
+        "id",
+        "tipo_badge",
+        "edificio",
+        "referencia_resumen",
+        "fecha_emision",
+        "estado_badge",
+        "accion_pdf",
+    )
+    list_filter = ("tipo", "estado", "edificio", "fecha_emision")
+    search_fields = (
+        "edificio__nombre",
+        "edificio__codigo",
+        "periodo",
+        "unidad__codigo",
+        "propietario_nombre",
+        "asunto",
+    )
+    autocomplete_fields = ("edificio", "unidad")
+    readonly_fields = (
+        "porcentaje_recaudacion",
+        "boton_pdf_form",
+        "creado_en",
+        "actualizado_en",
+    )
+    date_hierarchy = "fecha_emision"
+
+    fieldsets = (
+        (
+            "Configuración del comunicado",
+            {
+                "fields": (
+                    "edificio",
+                    "tipo",
+                    "estado",
+                    "fecha_emision",
+                    "boton_pdf_form",
+                ),
+            },
+        ),
+        (
+            "Datos de informe global y morosidad (General)",
+            {
+                "classes": ("comunicado-fieldset-general",),
+                "fields": (
+                    "periodo",
+                    (
+                        "total_facturado_usd",
+                        "total_recaudado_usd",
+                        "porcentaje_recaudacion",
+                    ),
+                    (
+                        "unidades_morosas_count",
+                        "total_morosidad_usd",
+                        "meses_morosidad_acumulados",
+                    ),
+                    "unidades_morosas_detalle",
+                ),
+            },
+        ),
+        (
+            "Datos del destinatario y mensaje (Particular)",
+            {
+                "classes": ("comunicado-fieldset-particular",),
+                "fields": (
+                    ("unidad", "propietario_nombre"),
+                    "asunto",
+                    "cuerpo",
+                ),
+            },
+        ),
+        (
+            "Auditoría",
+            {
+                "classes": ("collapse",),
+                "fields": ("creado_en", "actualizado_en"),
+            },
+        ),
+    )
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<int:pk>/pdf/",
+                self.admin_site.admin_view(pdf_comunicado),
+                name="building_admin_comunicado_pdf",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def _pdf_url(self, obj):
+        if not obj or not obj.pk:
+            return None
+        candidatos = [
+            f"{self.admin_site.name}:building_admin_comunicado_pdf",
+            "admin:building_admin_comunicado_pdf",
+            "building_admin:comunicado_pdf",
+            "building_admin_comunicado_pdf",
+        ]
+        for nombre in candidatos:
+            try:
+                return reverse(nombre, args=[obj.pk])
+            except NoReverseMatch:
+                continue
+        return None
+
+    @display(description="Tipo", label=True)
+    def tipo_badge(self, obj):
+        return obj.get_tipo_display()
+
+    @display(description="Estado", label=True)
+    def estado_badge(self, obj):
+        return obj.get_estado_display()
+
+    @display(description="Referencia")
+    def referencia_resumen(self, obj):
+        if obj.tipo == Comunicado.Tipo.PARTICULAR:
+            unidad = obj.unidad.codigo if obj.unidad else "Sin unidad"
+            return f"{unidad} — {obj.asunto or 'Sin asunto'}"
+        return f"Informe {obj.periodo or 's/p'}"
+
+    @display(description="PDF")
+    def accion_pdf(self, obj):
+        url = self._pdf_url(obj)
+        if not url:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="inline-flex items-center gap-1 rounded-md border border-base-300 '
+            'bg-base-50 px-2.5 py-1 text-xs font-medium text-primary-600 '
+            'hover:bg-primary-50 dark:border-base-700 dark:bg-base-900 dark:text-primary-400">'
+            "Descargar PDF</a>",
+            url,
+        )
+
+    @display(description="Documento PDF")
+    def boton_pdf_form(self, obj):
+        if not obj.pk:
+            return "Guarda el comunicado primero para habilitar la descarga del PDF."
+        url = self._pdf_url(obj)
+        if not url:
+            return "Ruta PDF no disponible en este sitio."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 '
+            'text-sm font-semibold text-white shadow-sm hover:bg-primary-700">'
+            "Descargar PDF del comunicado</a>",
+            url,
+        )
+
+    class Media:
+        js = ("js/comunicado_admin.js",)
+
+

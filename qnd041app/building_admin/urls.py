@@ -19,7 +19,12 @@ urlpatterns = [
     "reporte-mensual/seleccionar/",
     views.seleccionar_reporte_mensual,
     name="seleccionar_reporte_mensual",
-),
+    ),
+    path(
+        "comunicados/<int:pk>/pdf/",
+        views.pdf_comunicado,
+        name="building_admin_comunicado_pdf",
+    ),
 
 ]
 

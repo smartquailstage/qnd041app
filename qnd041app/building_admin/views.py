@@ -46,33 +46,7 @@ from django.template.loader import render_to_string
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from .models import Edificio
-import base64
-import io
-from decimal import Decimal
 
-import qrcode
-import weasyprint
-from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Count, F, IntegerField, Q, Sum
-from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404
-from django.template.loader import render_to_string
-
-
-def _pct(parte: Decimal, total: Decimal) -> float:
-    if total and total > Decimal("0.00"):
-        return round(float((parte / total) * Decimal("100")), 1)
-    return 0.0
-
-
-def _parsear_periodo(periodo: str) -> tuple[int, int]:
-    partes = periodo.split("-")
-    if len(partes) != 2 or not (partes[0].isdigit() and partes[1].isdigit()):
-        raise Http404("Formato de período inválido. Use YYYY-MM.")
-    anio, mes = int(partes[0]), int(partes[1])
-    if not (1 <= mes <= 12):
-        raise Http404("Mes fuera de rango en el período.")
-    return anio, mes
 
 
 @staff_member_required
@@ -271,28 +245,90 @@ def _construir_graficos_y_analitica(
     return analitica, graficos
 
 
-
-
-
 import base64
 import io
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 import qrcode
 import weasyprint
+from django.apps import apps
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, IntegerField, Q, Sum, Value
-from django.db.models.functions import Greatest
-from django.http import HttpResponse
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import (
+    Count,
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    IntegerField,
+    Q,
+    Sum,
+    Value,
+)
+from django.db.models.functions import Coalesce, Greatest
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
+
+from .models import (
+    CargoAlicuota,
+    ControlInsumoMensual,
+    Edificio,
+    OrdenMantenimiento,
+    PresupuestoEdificio,
+    RegistroLimpieza,
+    RenglonPresupuestoEdificio,
+    Unidad,
+)
+
+CERO = Decimal("0.00")
+DOS_DECIMALES = Decimal("0.01")
+
+
+def _redondear_usd(valor: Decimal | None) -> Decimal:
+    return (valor or CERO).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+
+
+def _pct(parte: Decimal, total: Decimal) -> float:
+    if total and total > CERO:
+        return round(float((parte / total) * Decimal("100")), 1)
+    return 0.0
+
+
+def _parsear_periodo(periodo: str) -> tuple[int, int]:
+    partes = periodo.split("-")
+    if len(partes) != 2 or not (partes[0].isdigit() and partes[1].isdigit()):
+        raise Http404("Formato de período inválido. Use YYYY-MM.")
+    anio, mes = int(partes[0]), int(partes[1])
+    if not (1 <= mes <= 12):
+        raise Http404("Mes fuera de rango en el período.")
+    return anio, mes
+
+
+def _resolver_convenio(unidad: Unidad, cargo: CargoAlicuota | None, convenios_por_unidad: dict[int, str]) -> tuple[bool, str]:
+    if unidad.id in convenios_por_unidad:
+        detalle = convenios_por_unidad[unidad.id]
+        return True, f"Sí ({detalle})" if detalle and detalle != "Vigente" else "Sí"
+
+    for obj in (cargo, unidad):
+        if obj is None:
+            continue
+        for attr in ("tiene_convenio_pago", "convenio_pago_activo", "en_convenio"):
+            if hasattr(obj, attr) and bool(getattr(obj, attr)):
+                return True, "Sí"
+        try:
+            if getattr(obj, "convenio_pago", None):
+                return True, "Sí"
+        except ObjectDoesNotExist:
+            pass
+
+    return False, "No"
 
 
 @staff_member_required
 def pdf_reporte_mensual_edificio(request, pk, periodo):
     """
-    Genera un reporte PDF con métricas, analítica, gráficos y resumen mensual
-    para un edificio y período (YYYY-MM).
+    Genera un reporte PDF con métricas, analítica, gráficos, morosidad,
+    ejecución presupuestaria anual y hoja de detalle de pago de expensas.
     """
     edificio = get_object_or_404(Edificio, pk=pk)
     anio, mes = _parsear_periodo(periodo)
@@ -334,8 +370,8 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "cerrados": agg_mant["cerrados"] or 0,
         "en_proceso": agg_mant["en_proceso"] or 0,
         "pendientes": agg_mant["pendientes"] or 0,
-        "costo_estimado": agg_mant["total_estimado"] or Decimal("0.00"),
-        "costo_real": agg_mant["total_real"] or Decimal("0.00"),
+        "costo_estimado": _redondear_usd(agg_mant["total_estimado"]),
+        "costo_real": _redondear_usd(agg_mant["total_real"]),
     }
 
     # 3. Insumos y gastos variables del período
@@ -360,8 +396,8 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     )
     resumen_insumos = {
         "items": agg_insumos["items"] or 0,
-        "total_gasto_variable": agg_insumos["total_gasto_variable"] or Decimal("0.00"),
-        "total_prorrateable": agg_insumos["total_prorrateable"] or Decimal("0.00"),
+        "total_gasto_variable": _redondear_usd(agg_insumos["total_gasto_variable"]),
+        "total_prorrateable": _redondear_usd(agg_insumos["total_prorrateable"]),
         "bajo_stock": agg_insumos["bajo_stock_count"] or 0,
     }
 
@@ -378,9 +414,8 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
             - F("monto_pagado"),
             output_field=DecimalField(max_digits=14, decimal_places=2),
         ),
-        Value(Decimal("0.00"), output_field=DecimalField(max_digits=14, decimal_places=2)),
+        Value(CERO, output_field=DecimalField(max_digits=14, decimal_places=2)),
     )
-
     agg_cargos = cargos_qs.aggregate(
         unidades_facturadas=Count("id"),
         total_alicuota=Sum("monto_alicuota"),
@@ -396,24 +431,24 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         pagados=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.PAGADO)),
         vencidos=Count("id", filter=Q(estado=CargoAlicuota.EstadoPago.VENCIDO)),
     )
-    ord_facturado = agg_cargos["total_alicuota"] or Decimal("0.00")
-    extra_facturado = agg_cargos["total_extra"] or Decimal("0.00")
-    saldo_anterior_total = agg_cargos["total_saldo_anterior"] or Decimal("0.00")
-    monto_pagado = agg_cargos["total_pagado"] or Decimal("0.00")
-    total_facturado = ord_facturado + extra_facturado
-    total_exigible = total_facturado + saldo_anterior_total
-    saldo_pendiente = agg_cargos["total_morosidad"] or Decimal("0.00")
+    ord_facturado = _redondear_usd(agg_cargos["total_alicuota"])
+    extra_facturado = _redondear_usd(agg_cargos["total_extra"])
+    saldo_anterior_total = _redondear_usd(agg_cargos["total_saldo_anterior"])
+    monto_pagado = _redondear_usd(agg_cargos["total_pagado"])
+    total_facturado = _redondear_usd(ord_facturado + extra_facturado)
+    total_exigible = _redondear_usd(total_facturado + saldo_anterior_total)
+    total_morosidad = _redondear_usd(agg_cargos["total_morosidad"])
     total_meses_atrasados = agg_cargos["total_meses_atrasados"] or 0
 
-    if total_exigible > Decimal("0.00") and monto_pagado > Decimal("0.00"):
-        proporcion_pagada = min(monto_pagado / total_facturado, Decimal("1.00")) if total_facturado > 0 else Decimal("0.00")
+    if total_facturado > CERO and monto_pagado > CERO:
+        proporcion_pagada = min(monto_pagado / total_facturado, Decimal("1.00"))
         ord_recaudado = ord_facturado * proporcion_pagada
         extra_recaudado = extra_facturado * proporcion_pagada
     else:
-        ord_recaudado = Decimal("0.00")
-        extra_recaudado = Decimal("0.00")
+        ord_recaudado = CERO
+        extra_recaudado = CERO
 
-    ingresos_varios = max(monto_pagado - total_exigible, Decimal("0.00"))
+    ingresos_varios = max(monto_pagado - total_exigible, CERO)
 
     resumen_cargos = {
         "unidades_facturadas": agg_cargos["unidades_facturadas"] or 0,
@@ -423,15 +458,202 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "total_ordinarias": ord_facturado,
         "total_extraordinarias": extra_facturado,
         "total_pagado": monto_pagado,
-        "saldo_pendiente": saldo_pendiente,
-        "total_morosidad": saldo_pendiente,
+        "saldo_pendiente": total_morosidad,
+        "total_morosidad": total_morosidad,
         "total_meses_atrasados": total_meses_atrasados,
         "unidades_con_morosidad": agg_cargos["unidades_con_morosidad"] or 0,
         "pagados": agg_cargos["pagados"] or 0,
         "vencidos": agg_cargos["vencidos"] or 0,
     }
 
-    total_egresos_mes = (
+    # 4b. Hoja de detalle de pago de expensas por unidad
+    cargos_por_unidad = {cargo.unidad_id: cargo for cargo in cargos_qs}
+    unidades_edificio = list(
+        Unidad.objects.filter(edificio=edificio).order_by("codigo")
+    )
+
+    convenios_por_unidad: dict[int, str] = {}
+    try:
+        ConvenioPago = apps.get_model("building_admin", "ConvenioPago")
+        if ConvenioPago is not None:
+            convenios_qs = ConvenioPago.objects.filter(unidad__edificio=edificio)
+            if hasattr(ConvenioPago, "activo"):
+                convenios_qs = convenios_qs.filter(activo=True)
+            elif hasattr(ConvenioPago, "estado"):
+                convenios_qs = convenios_qs.exclude(
+                    estado__in=["cancelado", "incumplido", "cerrado"]
+                )
+            for conv in convenios_qs.order_by("-id"):
+                if conv.unidad_id not in convenios_por_unidad:
+                    convenios_por_unidad[conv.unidad_id] = (
+                        getattr(conv, "codigo", "") or "Vigente"
+                    )
+    except LookupError:
+        pass
+
+    detalle_expensas = []
+    total_deuda_detalle = CERO
+    unidades_con_convenio = 0
+
+    for unidad in unidades_edificio:
+        cargo = cargos_por_unidad.get(unidad.id)
+        if cargo is not None:
+            saldo_deuda = _redondear_usd(cargo.saldo_pendiente)
+            estado_label = cargo.get_estado_display()
+            estado_codigo = cargo.estado
+            meses_mora = cargo.meses_morosidad or 0
+            monto_pagado_u = _redondear_usd(cargo.monto_pagado)
+        else:
+            saldo_deuda = CERO
+            estado_label = "Sin cargo"
+            estado_codigo = "sin_cargo"
+            meses_mora = 0
+            monto_pagado_u = CERO
+
+        tiene_convenio, convenio_display = _resolver_convenio(
+            unidad, cargo, convenios_por_unidad
+        )
+        if tiene_convenio:
+            unidades_con_convenio += 1
+
+        total_deuda_detalle += saldo_deuda
+        propietario = (getattr(unidad, "propietario_nombre", "") or "").strip() or "No registrado"
+        contacto = (getattr(unidad, "telefono_contacto", "") or "").strip() or "—"
+
+        detalle_expensas.append(
+            {
+                "unidad": unidad.codigo,
+                "piso_o_torre": unidad.piso_o_torre or "—",
+                "propietario": propietario,
+                "contacto": contacto,
+                "estado": estado_label,
+                "estado_codigo": estado_codigo,
+                "meses_morosidad": meses_mora,
+                "monto_pagado": monto_pagado_u,
+                "saldo_deuda": saldo_deuda,
+                "tiene_convenio": tiene_convenio,
+                "convenio_display": convenio_display,
+            }
+        )
+
+    resumen_detalle_expensas = {
+        "total_unidades": len(detalle_expensas),
+        "total_deuda": _redondear_usd(total_deuda_detalle),
+        "unidades_con_convenio": unidades_con_convenio,
+    }
+
+    # 5. Presupuesto anual del edificio y ejecución acumulada del año
+    presupuesto = (
+        PresupuestoEdificio.objects.prefetch_related("renglones")
+        .filter(edificio=edificio, anio=anio)
+        .first()
+    )
+
+    agg_mant_anio = (
+        OrdenMantenimiento.objects.filter(edificio=edificio)
+        .filter(
+            Q(fecha_cierre__year=anio)
+            | Q(fecha_cierre__isnull=True, fecha_programada__year=anio)
+        )
+        .aggregate(total=Sum(Coalesce("costo_real", "costo_estimado")))
+    )
+    mant_ejecutado_anio = _redondear_usd(agg_mant_anio["total"])
+
+    agg_insumos_anio = ControlInsumoMensual.objects.filter(
+        insumo__edificio=edificio,
+        periodo__startswith=f"{anio}-",
+    ).aggregate(total=Sum("monto_gasto_variable"))
+    insumos_ejecutado_anio = _redondear_usd(agg_insumos_anio["total"])
+
+    ejecutado_anio = _redondear_usd(mant_ejecutado_anio + insumos_ejecutado_anio)
+
+    if presupuesto:
+        renglones_lista = list(presupuesto.renglones.all())
+        total_presupuesto_anio = _redondear_usd(
+            sum((r.monto_usd or CERO) for r in renglones_lista)
+        )
+        flujo_disponible_anio = _redondear_usd(presupuesto.flujo_disponible_usd)
+        caja_ahorro_anio = presupuesto.caja_ahorro_usd
+        flujo_neto_anio = presupuesto.flujo_neto_operativo_usd
+        estado_presupuesto = presupuesto.get_estado_display()
+
+        totales_categoria = {
+            cat: _redondear_usd(
+                sum(
+                    (r.monto_usd or CERO)
+                    for r in renglones_lista
+                    if r.categoria == cat
+                )
+            )
+            for cat in (
+                RenglonPresupuestoEdificio.Categoria.MANTENIMIENTOS,
+                RenglonPresupuestoEdificio.Categoria.SERVICIOS_BASICOS,
+                RenglonPresupuestoEdificio.Categoria.SERVICIOS,
+                RenglonPresupuestoEdificio.Categoria.VARIOS,
+            )
+        }
+    else:
+        renglones_lista = []
+        total_presupuesto_anio = CERO
+        flujo_disponible_anio = CERO
+        caja_ahorro_anio = CERO
+        flujo_neto_anio = CERO
+        estado_presupuesto = "Sin presupuesto"
+        totales_categoria = {
+            "mantenimientos": CERO,
+            "servicios_basicos": CERO,
+            "servicios": CERO,
+            "varios": CERO,
+        }
+
+    saldo_presupuesto_anio = _redondear_usd(total_presupuesto_anio - ejecutado_anio)
+    pct_presupuesto_ejecutado = _pct(ejecutado_anio, total_presupuesto_anio)
+
+    # Cruce mensual de mantenimiento por rubro vs. presupuesto anual del rubro
+    mant_mes_por_rubro = {
+        row["rubro"]: _redondear_usd(row["total"])
+        for row in mantenimientos_qs.values("rubro").annotate(
+            total=Sum(Coalesce("costo_real", "costo_estimado"))
+        )
+    }
+    presupuesto_mant_por_rubro = {
+        r.rubro_mantenimiento: _redondear_usd(r.monto_usd)
+        for r in renglones_lista
+        if r.categoria == RenglonPresupuestoEdificio.Categoria.MANTENIMIENTOS
+    }
+    comparativa_rubros_mant = []
+    for codigo, etiqueta in RenglonPresupuestoEdificio.RubroMantenimiento.choices:
+        ppto = presupuesto_mant_por_rubro.get(codigo, CERO)
+        ejec_mes = mant_mes_por_rubro.get(codigo, CERO)
+        if ppto > CERO or ejec_mes > CERO:
+            comparativa_rubros_mant.append(
+                {
+                    "codigo": codigo,
+                    "rubro": etiqueta,
+                    "presupuesto_anual": ppto,
+                    "ejecutado_mes": ejec_mes,
+                    "pct_mes_sobre_anual": _pct(ejec_mes, ppto),
+                }
+            )
+
+    resumen_presupuesto = {
+        "anio": anio,
+        "existe": presupuesto is not None,
+        "estado": estado_presupuesto,
+        "flujo_disponible_usd": flujo_disponible_anio,
+        "caja_ahorro_usd": caja_ahorro_anio,
+        "flujo_neto_operativo_usd": flujo_neto_anio,
+        "total_presupuesto_usd": total_presupuesto_anio,
+        "mantenimientos_ejecutado_anio": mant_ejecutado_anio,
+        "insumos_ejecutado_anio": insumos_ejecutado_anio,
+        "total_ejecutado_anio": ejecutado_anio,
+        "saldo_disponible_anio": saldo_presupuesto_anio,
+        "pct_ejecutado": pct_presupuesto_ejecutado,
+        "por_categoria": totales_categoria,
+        "comparativa_rubros_mant": comparativa_rubros_mant,
+    }
+
+    total_egresos_mes = _redondear_usd(
         resumen_mantenimientos["costo_real"] + resumen_insumos["total_gasto_variable"]
     )
 
@@ -453,7 +675,8 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "mantenimientos": resumen_mantenimientos,
         "insumos": resumen_insumos,
         "cargos": resumen_cargos,
-        "total_morosidad": saldo_pendiente,
+        "presupuesto": resumen_presupuesto,
+        "total_morosidad": total_morosidad,
         "total_meses_atrasados": total_meses_atrasados,
         "total_egresos_mes": total_egresos_mes,
         "analitica": analitica,
@@ -471,7 +694,8 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     qr_data = (
         f"REPORTE-MENSUAL | Edificio: {edificio.codigo} ({edificio.nombre}) | "
         f"Periodo: {periodo} | "
-        f"Morosidad: {saldo_pendiente} ({total_meses_atrasados} m) | "
+        f"Ppto {anio}: {total_presupuesto_anio} ({pct_presupuesto_ejecutado}% ej.) | "
+        f"Morosidad: {total_morosidad} ({total_meses_atrasados} m) | "
         f"Insumos/Var: {resumen_insumos['total_gasto_variable']} | "
         f"Mant. Real: {resumen_mantenimientos['costo_real']} | "
         f"Recaudado: {resumen_cargos['total_pagado']}"
@@ -489,10 +713,13 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         {
             "edificio": edificio,
             "periodo": periodo,
+            "presupuesto": presupuesto,
             "metricas": metricas,
             "graficos": graficos,
             "insumos_detalle": insumos_qs,
             "mantenimientos_detalle": mantenimientos_qs,
+            "detalle_expensas": detalle_expensas,
+            "resumen_detalle_expensas": resumen_detalle_expensas,
             "qr_url": qr_url,
         },
     )
@@ -507,13 +734,12 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         base_url=request.build_absolute_uri(),
     ).write_pdf(
         response,
-        stylesheets=[
-            weasyprint.CSS("building_admin/static/css/pdf2.css")
-        ],
+        stylesheets=[weasyprint.CSS("building_admin/static/css/pdf2.css")],
         presentational_hints=True,
     )
 
     return response
+
 
 
 
@@ -1074,3 +1300,108 @@ def dashboard_edificios_view(request):
         "admin/proyectos/dashboard_edificios.html",
         context,
     )
+
+
+
+
+import base64
+import io
+
+import qrcode
+import weasyprint
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+
+from .models import Comunicado
+
+
+@staff_member_required
+def pdf_comunicado(request, pk):
+    """
+    Genera un PDF formal para un Comunicado (general o particular)
+    con código QR de trazabilidad y estilos de pdf2.css.
+    """
+    comunicado = get_object_or_404(
+        Comunicado.objects.select_related("edificio", "unidad"),
+        pk=pk,
+    )
+
+    lineas_morosidad = []
+    if comunicado.tipo == Comunicado.Tipo.GENERAL and comunicado.unidades_morosas_detalle:
+        lineas_morosidad = [
+            linea.strip()
+            for linea in comunicado.unidades_morosas_detalle.splitlines()
+            if linea.strip()
+        ]
+
+    unidad_codigo = comunicado.unidad.codigo if comunicado.unidad else "N/A"
+    propietario = (
+        (comunicado.propietario_nombre or "").strip()
+        or (comunicado.unidad.propietario_nombre if comunicado.unidad else "")
+        or "No registrado"
+    )
+    telefono_e164 = (
+        comunicado.unidad.telefono_e164
+        if comunicado.unidad and comunicado.unidad.telefono_contacto
+        else ""
+    )
+
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+        box_size=3,
+        border=4,
+    )
+    if comunicado.tipo == Comunicado.Tipo.GENERAL:
+        qr_data = (
+            f"COMUNICADO-GRAL | ID: {comunicado.id} | "
+            f"Edificio: {comunicado.edificio.codigo} | "
+            f"Periodo: {comunicado.periodo or 's/p'} | "
+            f"Recaudacion: {comunicado.porcentaje_recaudacion}% | "
+            f"Morosidad: {comunicado.total_morosidad_usd}"
+        )
+    else:
+        qr_data = (
+            f"COMUNICADO-PART | ID: {comunicado.id} | "
+            f"Edificio: {comunicado.edificio.codigo} | "
+            f"Unidad: {unidad_codigo} | "
+            f"Propietario: {propietario}"
+        )
+    qr.add_data(qr_data)
+    qr.make(fit=True)
+
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    qr_url = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+
+    html = render_to_string(
+        "reportes/comunicado_pdf.html",
+        {
+            "comunicado": comunicado,
+            "edificio": comunicado.edificio,
+            "lineas_morosidad": lineas_morosidad,
+            "propietario": propietario,
+            "telefono_e164": telefono_e164,
+            "qr_url": qr_url,
+        },
+    )
+
+    sufijo = comunicado.periodo or comunicado.fecha_emision.strftime("%Y-%m-%d")
+    filename = f"Comunicado_{comunicado.tipo}_{comunicado.edificio.codigo}_{sufijo}_{comunicado.id}.pdf"
+
+    response = HttpResponse(content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+    weasyprint.HTML(
+        string=html,
+        base_url=request.build_absolute_uri(),
+    ).write_pdf(
+        response,
+        stylesheets=[weasyprint.CSS("building_admin/static/css/pdf2.css")],
+        presentational_hints=True,
+    )
+
+    return response
