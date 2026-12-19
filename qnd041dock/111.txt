@@ -1,78 +1,69 @@
-# === Core Django & Base ===
-django>=4.2,<5.0
-python-decouple
-django-dotenv
-python-dotenv==0.21.0
-django-environ>=0.10.0
-django_extensions
+# === Core Django & Configuración ===
+Django>=6.0,<6.1
+django-environ>=0.12.0
+# Revisar: tienes 3 librerías de env; deja solo la que uses en settings.py
+python-dotenv>=1.0.1
+python-decouple==3.8
+django-extensions>=3.2.3
 
-# === Base de datos & Almacenamiento ===
-psycopg
-psycopg2-binary>=2.9.6
-django-storages
-boto3>=1.26.6
+# === Base de datos, Almacenamiento & Vectorización ===
+psycopg[binary]>=3.2.0
+pgvector>=0.3.6
+django-storages[s3]>=1.14.4
+boto3>=1.35.0
 
-# === Admin & UI ===
-django-unfold
-django-taggit
-django-widget-tweaks
-django-forms-bootstrap
-django-bootstrap-datepicker-plus
-django-jquery
-django-braces
-fontawesome
+# === Autenticación, Social & Seguridad ===
+django-allauth>=65.0.0
+social-auth-app-django>=5.4.0
+python3-openid>=3.2.0
+django-cors-headers>=4.6.0
+PyOpenSSL>=23.1.0
 
-# === Wagtail CMS & Ecosistema ===
+# === Wagtail CMS 7.2.0 & Ecosistema ===
 wagtail==7.2.0
 wagtailmedia
 wagtail_localize
-wagtailgmaps
 wagtailmenus>=1.5.1
-wagtail-modeltranslation
-wagtail_modeladmin
 wagtail-ai>=0.1.0
 wagtail-analytics
+# Revisar compatibilidad con Wagtail 7.2.0 antes de mantener:
+wagtailgmaps
+wagtail_modeladmin
+wagtail-modeltranslation
 
-# === Autenticación & Social ===
-django-allauth
-django-social-auth
-social-auth-app-django>=4.0.0
-django-cors-headers
-
-# === Control de Dependencias Google & gRPC (Compatibles con Analytics) ===
-protobuf>=6.33.5,<8.0.0
-google-auth>=2.14.1,<3.0.0
-google-api-core>=2.11.0,<3.0.0
-grpcio>=1.50.0,<2.0.0
-
-# === Ciencia de datos, Analíticas & Google APIs ===
-matplotlib
-scipy
-pandas
-numpy
-google-analytics-data==0.23.3
+# === Admin, UI & Localización ===
+django-unfold>=0.45.0
+django-taggit>=6.1.0
+django-widget-tweaks>=1.5.0
+django-bootstrap-datepicker-plus>=5.0.5
+django-braces>=1.16.0
+django-forms-bootstrap
+django-jquery
+fontawesome
+django-modeltranslation>=0.19.12
+django-parler>=2.3
+django-rosetta
 
 # === Formularios, Campos & Utilidades ===
-django-multiselectfield
-django-modeltranslation
-django-phone-field
-django-phonenumber-field[phonenumberslite]
-django-countries
-django-localflavor
-django-parler
-django-import-export
-django-money
+django-multiselectfield>=0.1.13
+django-phone-field>=1.8.1
+django-phonenumber-field[phonenumberslite]>=8.0.0
+django-countries>=7.6.1
+django-localflavor>=4.0
+django-import-export>=4.2.0
+django-money>=3.5.0
 
 # === Contenido, Multimedia & Documentos ===
-django-tinymce==4.1.0
+django-tinymce>=4.1.0
+# Solapado con django-tinymce (deja solo el que uses):
 django-ckeditor
-django-embed-video
-django-social-share
-django-qr-code
-qrcode
-XlsxWriter
-weasyprint>=57.0
-sorl-thumbnail
+django-embed-video>=1.4.2
+django-social-share>=2.3.0
+django-qr-code>=4.1.0
+qrcode[pil]>=8.0
+XlsxWriter>=3.2.0
+weasyprint>=62.3
+sorl-thumbnail>=12.11.0
 
 # === Asincronía, Tareas & Caché ===
 celery>=5.2.7,<6.0
@@ -81,30 +72,40 @@ redis>=4.5.5
 django-redis
 django_celery_beat
 django_celery_results
+# Solapado con Celery (deja solo uno si no usas ambos):
 django-q
-django-memcache-status
+# Revisar: tienes dos clientes de memcached
 pymemcache>=3.5.2
 python-memcached
+django-memcache-status
 
-# === Herramientas de Desarrollo ===
-django-debug-toolbar>=4.0.1
-django-seed
-django-rosetta
+# === Google APIs, gRPC & Analítica ===
+protobuf>=6.33.5,<8.0.0
+google-auth>=2.35.0,<3.0.0
+google-api-core>=2.20.0,<3.0.0
+grpcio>=1.66.0,<2.0.0
+google-analytics-data==0.23.3
 
-# === Integraciones & APIs (Twilio, Braintree, etc.) ===
+# === Ciencia de datos ===
+numpy>=2.0.0
+pandas>=2.2.3
+scipy>=1.14.0
+matplotlib>=3.9.0
+seaborn==0.13.2
+
+
+# === Integraciones & APIs ===
 twilio
 requests
 braintree>=4.29.0
 
-# === Servidor WSGI ===
-uWSGI==2.0.31
-
-# === Seguridad ===
-PyOpenSSL>=23.1.0
-
-# === Apps de Negocio Adicionales ===
+# === Apps de Negocio ===
 django-appointment
 django-scheduler
 
-#Vectorizador
-pgvector
+# === Servidor WSGI ===
+uWSGI==2.0.31
+
+# === Desarrollo (ideal mover a requirements-dev.txt) ===
+django-debug-toolbar>=4.0.1
+django-seed
