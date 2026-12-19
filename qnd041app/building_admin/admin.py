@@ -285,12 +285,24 @@ class UnidadAdmin(ModelAdmin):
 
 
 from decimal import Decimal
-from django.contrib import admin
+
+from django.contrib import admin, messages
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin
 
+from .models import CargoAlicuota  # ajusta la ruta según tu app
 
+CERO = Decimal("0.00")
+
+BADGE = (
+    '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs '
+    'font-medium {}">{}</span>'
+)
+ROJO = "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300"
+VERDE = "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+AMBAR = "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+GRIS = "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300"
 
 
 @admin.register(CargoAlicuota)
@@ -303,14 +315,19 @@ class CargoAlicuotaAdmin(ModelAdmin):
         "saldo_pendiente_anterior",
         "meses_morosidad",
         "monto_pagado",
+        "porcentaje_interes_mora",
         "saldo_pendiente_fmt",
+        "interes_mora_fmt",
+        "valor_a_pagar_fmt",
+        "estado_badge",
+        "es_historico",
         "estado_al_dia_badge",
         "porcentaje_faltante_fmt",
-        "estado",
         "fecha_vencimiento",
     )
     list_filter = (
         "estado",
+        "es_historico",
         "periodo",
         "meses_morosidad",
         "fecha_vencimiento",
@@ -319,27 +336,43 @@ class CargoAlicuotaAdmin(ModelAdmin):
     search_fields = ("periodo", "unidad__codigo", "unidad__edificio__nombre")
     autocomplete_fields = ("unidad",)
     date_hierarchy = "fecha_vencimiento"
+    # "estado" ya no se edita: se calcula solo en CargoAlicuota.save()
     list_editable = (
-        "estado",
         "saldo_pendiente_anterior",
         "meses_morosidad",
         "monto_pagado",
+        "porcentaje_interes_mora",
     )
     readonly_fields = (
         "monto_periodo_fmt",
         "monto_total_fmt",
         "saldo_pendiente_periodo_fmt",
         "saldo_pendiente_fmt",
+        "meses_vencidos_fmt",
+        "interes_mora_fmt",
+        "valor_a_pagar_fmt",
         "estado_al_dia_badge",
         "porcentaje_pagado_fmt",
         "porcentaje_faltante_fmt",
     )
+    actions = ("accion_marcar_vencidos",)
 
     fieldsets = (
         (
             "Cargo y Período",
             {
-                "fields": ("unidad", "periodo", "fecha_vencimiento", "estado"),
+                "fields": (
+                    "unidad",
+                    "periodo",
+                    "fecha_vencimiento",
+                    "es_historico",
+                    "estado",
+                ),
+                "description": _(
+                    "Si dejas la fecha de vencimiento vacía se asigna el día 5 "
+                    "del mes del período. El estado se calcula automáticamente, salvo "
+                    "en registros históricos, donde se respeta el que ingreses."
+                ),
             },
         ),
         (
@@ -351,6 +384,17 @@ class CargoAlicuotaAdmin(ModelAdmin):
                     "saldo_pendiente_anterior",
                     "meses_morosidad",
                     "monto_pagado",
+                ),
+            },
+        ),
+        (
+            "Interés de Mora",
+            {
+                "fields": (
+                    "porcentaje_interes_mora",
+                    "meses_vencidos_fmt",
+                    "interes_mora_fmt",
+                    "valor_a_pagar_fmt",
                 ),
             },
         ),
@@ -377,6 +421,29 @@ class CargoAlicuotaAdmin(ModelAdmin):
             .select_related("unidad", "unidad__edificio")
         )
 
+    def get_readonly_fields(self, request, obj=None):
+        base = super().get_readonly_fields(request, obj)
+        # Al editar un cargo normal el estado es automático (solo lectura).
+        if obj is not None and not obj.es_historico:
+            return (*base, "estado")
+        return base
+
+    # ---------------------------- acciones ----------------------------
+    @admin.action(description=_("Actualizar estados (marcar vencidos)"))
+    def accion_marcar_vencidos(self, request, queryset):
+        actualizados = 0
+        for cargo in queryset.filter(es_historico=False):
+            nuevo = cargo.calcular_estado()
+            if cargo.estado != nuevo:
+                cargo.save(update_fields=["estado"])
+                actualizados += 1
+        self.message_user(
+            request,
+            _("Estados actualizados: %(n)s") % {"n": actualizados},
+            messages.SUCCESS,
+        )
+
+    # --------------------------- columnas -----------------------------
     @admin.display(description=_("Total período"))
     def monto_periodo_fmt(self, obj):
         return f"${obj.monto_periodo:,.2f}"
@@ -392,31 +459,41 @@ class CargoAlicuotaAdmin(ModelAdmin):
     @admin.display(description=_("Saldo pendiente"))
     def saldo_pendiente_fmt(self, obj):
         saldo = obj.saldo_pendiente
-        if saldo > Decimal("0.00"):
+        if saldo > CERO:
             return format_html("<strong>{}</strong>", f"${saldo:,.2f}")
         return f"${saldo:,.2f}"
+
+    @admin.display(description=_("Meses vencidos"))
+    def meses_vencidos_fmt(self, obj):
+        return obj.meses_vencidos_periodo
+
+    @admin.display(description=_("Interés de mora"))
+    def interes_mora_fmt(self, obj):
+        return f"${obj.valor_interes_mora:,.2f}"
+
+    @admin.display(description=_("Valor a pagar"))
+    def valor_a_pagar_fmt(self, obj):
+        valor = obj.valor_a_pagar
+        if valor > CERO:
+            return format_html("<strong>{}</strong>", f"${valor:,.2f}")
+        return f"${valor:,.2f}"
+
+    @admin.display(description=_("Estado"), ordering="estado")
+    def estado_badge(self, obj):
+        clase = {
+            obj.EstadoPago.PAGADO: VERDE,
+            obj.EstadoPago.VENCIDO: ROJO,
+            obj.EstadoPago.PARCIAL: AMBAR,
+        }.get(obj.estado, GRIS)
+        return format_html(BADGE, clase, obj.get_estado_display())
 
     @admin.display(description=_("Estado al día"))
     def estado_al_dia_badge(self, obj):
         if obj.tiene_vencidos:
-            label = (
-                _("Tiene vencidos ({} m)").format(obj.meses_morosidad)
-                if (obj.meses_morosidad or 0) > 0
-                else _("Tiene vencidos")
-            )
-            return format_html(
-                '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">{}</span>',
-                label,
-            )
+            return format_html(BADGE, ROJO, obj.estado_al_dia_display)
         if obj.esta_pagado_completo:
-            return format_html(
-                '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">{}</span>',
-                _("Al día (100%)"),
-            )
-        return format_html(
-            '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">{}</span>',
-            _("Al día"),
-        )
+            return format_html(BADGE, VERDE, _("Al día (100%)"))
+        return format_html(BADGE, AMBAR, _("Al día"))
 
     @admin.display(description=_("Pagado %"))
     def porcentaje_pagado_fmt(self, obj):
@@ -428,8 +505,6 @@ class CargoAlicuotaAdmin(ModelAdmin):
         if faltante > Decimal("0.0"):
             return format_html("<strong>{}</strong>", f"{faltante:.1f}%")
         return "0.0%"
-
-
 
 
 from django.contrib import admin

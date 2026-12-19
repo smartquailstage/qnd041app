@@ -318,6 +318,16 @@ class Unidad(models.Model):
 
 
 
+# --- Imports adicionales necesarios ---
+import math
+from datetime import date
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+
+# Último día del mes en que se puede pagar sin mora (del 1 al 5 inclusive).
+DIA_LIMITE_PAGO = 5
+
+
 class CargoAlicuota(models.Model):
     class EstadoPago(models.TextChoices):
         PENDIENTE = "pendiente", "Pendiente"
@@ -353,13 +363,34 @@ class CargoAlicuota(models.Model):
         verbose_name="Meses de morosidad",
         help_text="Cantidad de meses acumulados en mora.",
     )
+    # NUEVO: se ingresa a mano (tasa activa vigente del BCE, % anual / 12).
+    porcentaje_interes_mora = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO), MaxValueValidator(Decimal("100"))],
+        verbose_name="Interés de mora (% mensual)",
+        help_text=(
+            "Porcentaje que se aplica por cada mes o fracción de mes vencido. "
+            "Ejemplo: tasa BCE 6,94 % anual ÷ 12 = 0,58 % mensual."
+        ),
+    )
     monto_pagado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
     estado = models.CharField(
         max_length=20,
         choices=EstadoPago.choices,
         default=EstadoPago.PENDIENTE,
     )
-    fecha_vencimiento = models.DateField()
+    es_historico = models.BooleanField(
+        default=False,
+        verbose_name="Registro histórico",
+        help_text=(
+            "Carga de períodos pasados: conserva el estado que ingreses y "
+            "no genera interés de mora ni se marca vencido automáticamente."
+        ),
+    )
+    # Ahora opcional: si se deja vacío se calcula (día 5 del mes del período).
+    fecha_vencimiento = models.DateField(blank=True)
 
     class Meta:
         unique_together = ("unidad", "periodo")
@@ -368,6 +399,58 @@ class CargoAlicuota(models.Model):
     def __str__(self):
         return f"{self.unidad} — {self.periodo}"
 
+    # ------------------------------------------------------------------
+    # Fechas y estado automáticos
+    # ------------------------------------------------------------------
+    @staticmethod
+    def fecha_limite_de_periodo(periodo: str) -> date:
+        anio, mes = (int(p) for p in periodo.split("-"))
+        return date(anio, mes, DIA_LIMITE_PAGO)
+
+    @property
+    def esta_vencido_por_fecha(self) -> bool:
+        """Vencido desde el día 6 del mes (la fecha límite es inclusiva)."""
+        if self.es_historico:
+            return False
+        return bool(
+            self.fecha_vencimiento
+            and self.fecha_vencimiento < timezone.localdate()
+        )
+
+    def calcular_estado(self) -> str:
+        if self.esta_pagado_completo:
+            return self.EstadoPago.PAGADO
+        if self.esta_vencido_por_fecha:
+            return self.EstadoPago.VENCIDO
+        if (self.monto_pagado or CERO) > CERO:
+            return self.EstadoPago.PARCIAL
+        return self.EstadoPago.PENDIENTE
+
+    def save(self, *args, **kwargs):
+        if not self.fecha_vencimiento and self.periodo:
+            self.fecha_vencimiento = self.fecha_limite_de_periodo(self.periodo)
+        if not self.es_historico:
+            self.estado = self.calcular_estado()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            extra = {"fecha_vencimiento"} | (set() if self.es_historico else {"estado"})
+            kwargs["update_fields"] = set(update_fields) | extra
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def marcar_vencidos(cls) -> int:
+        """Pasa a VENCIDO lo impago fuera de plazo. Ejecutar a diario (cron/Celery)."""
+        return (
+            cls.objects.filter(
+                fecha_vencimiento__lt=timezone.localdate(), es_historico=False
+            )
+            .exclude(estado__in=[cls.EstadoPago.PAGADO, cls.EstadoPago.VENCIDO])
+            .update(estado=cls.EstadoPago.VENCIDO)
+        )
+
+    # ------------------------------------------------------------------
+    # Montos
+    # ------------------------------------------------------------------
     @property
     def monto_periodo(self) -> Decimal:
         return _redondear((self.monto_alicuota or CERO) + (self.monto_expensas_extra or CERO))
@@ -386,6 +469,33 @@ class CargoAlicuota(models.Model):
         restante = self.monto_total - (self.monto_pagado or CERO)
         return _redondear(restante) if restante > CERO else CERO
 
+    # ------------------------------------------------------------------
+    # Interés de mora
+    # ------------------------------------------------------------------
+    @property
+    def meses_vencidos_periodo(self) -> int:
+        """Meses o fracción de mes transcurridos desde el vencimiento."""
+        if self.esta_pagado_completo or not self.esta_vencido_por_fecha:
+            return 0
+        dias = (timezone.localdate() - self.fecha_vencimiento).days
+        return math.ceil(dias / 30)
+
+    @property
+    def valor_interes_mora(self) -> Decimal:
+        """Interés simple sobre lo impago de este período (no capitaliza)."""
+        meses = self.meses_vencidos_periodo
+        tasa = self.porcentaje_interes_mora or CERO
+        if meses <= 0 or tasa <= CERO:
+            return CERO
+        interes = self.saldo_pendiente_periodo * (tasa / CIEN) * meses
+        return _redondear(interes)
+
+    @property
+    def valor_a_pagar(self) -> Decimal:
+        """Saldo pendiente (incluye saldo anterior) + interés de mora."""
+        return _redondear(self.saldo_pendiente + self.valor_interes_mora)
+
+    # ------------------------------------------------------------------
     @property
     def esta_pagado_completo(self) -> bool:
         return self.saldo_pendiente == CERO
@@ -396,11 +506,7 @@ class CargoAlicuota(models.Model):
             return False
         if (self.meses_morosidad or 0) > 0:
             return True
-        hoy = timezone.localdate()
-        vencido_por_fecha = bool(
-            self.fecha_vencimiento and self.fecha_vencimiento < hoy
-        )
-        return self.estado == self.EstadoPago.VENCIDO or vencido_por_fecha
+        return self.estado == self.EstadoPago.VENCIDO or self.esta_vencido_por_fecha
 
     @property
     def esta_al_dia(self) -> bool:
@@ -433,6 +539,7 @@ class CargoAlicuota(models.Model):
             return Decimal("0.0")
         faltante = (self.saldo_pendiente / total) * CIEN
         return _redondear(min(max(faltante, Decimal("0.0")), CIEN), UN_DECIMAL)
+
 
 
 from django.core.exceptions import ValidationError
