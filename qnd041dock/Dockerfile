@@ -68,7 +68,7 @@ WORKDIR /${NODE_VERSION}/${NODE_APP_NAME}
 # Virtualenv + dependencias Python con uv
 # -----------------------------
 RUN uv venv /py --seed && \
-    uv pip install --python /py/bin/python -r /${VERSION}.txt
+    uv pip install --no-cache-dir --python /py/bin/python -r /${VERSION}.txt 
 
 # -----------------------------
 # Crear usuario no-root

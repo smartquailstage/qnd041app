@@ -144,7 +144,7 @@ class OrdenMantenimientoAdmin(ModelAdmin):
     fieldsets = (
         (
             _("Ubicación y clasificación"),
-            {"fields": ("edificio", "area_comun", "tipo", "estado")},
+            {"fields": ("edificio", "area_comun", "tipo", "estado","rubro")},
         ),
         (
             _("Detalle de la orden"),

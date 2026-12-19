@@ -1,49 +1,83 @@
-# === Core Django & Base ===
+# === Core Django & Configuración ===
 Django>=6.0,<6.1
 django-environ>=0.12.0
+# Revisar: tienes 3 librerías de env; deja solo la que uses en settings.py
 python-dotenv>=1.0.1
+python-decouple==3.8
 django-extensions>=3.2.3
 
-python-decouple==3.8
-python3-openid
-
-
-# === Base de datos & Almacenamiento ===
+# === Base de datos, Almacenamiento & Vectorización ===
 psycopg[binary]>=3.2.0
+pgvector>=0.3.6
 django-storages[s3]>=1.14.4
 boto3>=1.35.0
-pgvector>=0.3.6
 
-# === Admin & UI ===
+# === Autenticación, Social & Seguridad ===
+django-allauth>=65.0.0
+social-auth-app-django>=5.4.0
+python3-openid>=3.2.0
+django-cors-headers>=4.6.0
+PyOpenSSL>=23.1.0
+
+# === Wagtail CMS 7.2.0 & Ecosistema ===
+wagtail==7.2.0
+wagtailmedia
+wagtail_localize
+wagtailmenus>=1.5.1
+wagtail-ai>=0.1.0
+wagtail-analytics
+# Revisar compatibilidad con Wagtail 7.2.0 antes de mantener:
+wagtailgmaps
+wagtail_modeladmin
+wagtail-modeltranslation
+
+# === Admin, UI & Localización ===
 django-unfold>=0.45.0
 django-taggit>=6.1.0
 django-widget-tweaks>=1.5.0
 django-bootstrap-datepicker-plus>=5.0.5
 django-braces>=1.16.0
-
 django-forms-bootstrap
 django-jquery
 fontawesome
+django-modeltranslation>=0.19.12
+django-parler>=2.3
+django-rosetta
 
-# === Wagtail CMS & Ecosistema (Wagtail 7.2.0) ===
-# Wagtail
-wagtail==7.2.0
-wagtailmedia
-wagtail_localize
-wagtailgmaps
-wagtailmenus>=1.5.1
-wagtail-modeltranslation
-wagtail_modeladmin
-django-multiselectfield
-django-modeltranslation
-wagtail-ai>=0.1.0
-wagtail-analytics
+# === Formularios, Campos & Utilidades ===
+django-multiselectfield>=0.1.13
+django-phone-field>=1.8.1
+django-phonenumber-field[phonenumberslite]>=8.0.0
+django-countries>=7.6.1
+django-localflavor>=4.0
+django-import-export>=4.2.0
+django-money>=3.5.0
 
+# === Contenido, Multimedia & Documentos ===
+django-tinymce>=4.1.0
+# Solapado con django-tinymce (deja solo el que uses):
+django-ckeditor
+django-embed-video>=1.4.2
+django-social-share>=2.3.0
+django-qr-code>=4.1.0
+qrcode[pil]>=8.0
+XlsxWriter>=3.2.0
+weasyprint>=62.3
+sorl-thumbnail>=12.11.0
 
-# === Autenticación & Social ===
-django-allauth>=65.0.0
-social-auth-app-django>=5.4.0
-django-cors-headers>=4.6.0
+# === Asincronía, Tareas & Caché ===
+celery>=5.2.7,<6.0
+kombu>=5.3.4
+redis>=4.5.5
+django-redis
+django_celery_beat
+django_celery_results
+# Solapado con Celery (deja solo uno si no usas ambos):
+django-q
+# Revisar: tienes dos clientes de memcached
+pymemcache>=3.5.2
+python-memcached
+django-memcache-status
 
 # === Google APIs, gRPC & Analítica ===
 protobuf>=6.33.5,<8.0.0
@@ -59,64 +93,18 @@ scipy>=1.14.0
 matplotlib>=3.9.0
 seaborn
 
-# === Formularios, Campos & Utilidades ===
-django-multiselectfield>=0.1.13
-django-modeltranslation>=0.19.12
-django-phone-field>=1.8.1
-django-phonenumber-field[phonenumberslite]>=8.0.0
-django-countries>=7.6.1
-django-localflavor>=4.0
-django-parler>=2.3
-django-import-export>=4.2.0
-django-money>=3.5.0
-
-# === Contenido, Multimedia & Documentos ===
-django-tinymce>=4.1.0
-django-embed-video>=1.4.2
-django-social-share>=2.3.0
-django-qr-code>=4.1.0
-qrcode[pil]>=8.0
-XlsxWriter>=3.2.0
-weasyprint>=62.3
-sorl-thumbnail>=12.11.0
-
-# === Contenido, Multimedia & Documentos ===
-django-ckeditor
-
-
-
-
-# === Asincronía, Tareas & Caché ===
-celery>=5.2.7,<6.0
-kombu>=5.3.4
-redis>=4.5.5
-django-redis
-django_celery_beat
-django_celery_results
-django-q
-django-memcache-status
-pymemcache>=3.5.2
-python-memcached
-
-# === Herramientas de Desarrollo ===
-django-debug-toolbar>=4.0.1
-django-seed
-django-rosetta
-
-# === Integraciones & APIs (Twilio, Braintree, etc.) ===
+# === Integraciones & APIs ===
 twilio
 requests
 braintree>=4.29.0
 
-# === Servidor WSGI ===
-uWSGI==2.0.31
-
-# === Seguridad ===
-PyOpenSSL>=23.1.0
-
-# === Apps de Negocio Adicionales ===
+# === Apps de Negocio ===
 django-appointment
 django-scheduler
 
-#Vectorizador
-pgvector
+# === Servidor WSGI ===
+uWSGI==2.0.31
+
+# === Desarrollo (ideal mover a requirements-dev.txt) ===
+django-debug-toolbar>=4.0.1
+django-seed
