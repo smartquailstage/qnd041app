@@ -26,6 +26,12 @@ urlpatterns = [
         name="building_admin_comunicado_pdf",
     ),
 
+    path(
+    "documentos-normativos/<int:pk>/pdf/",
+    views.pdf_documento_normativo,
+    name="documento_normativo_pdf",
+    ),
+
 ]
 
 if settings.DEBUG:

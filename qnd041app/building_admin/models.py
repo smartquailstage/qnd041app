@@ -330,10 +330,15 @@ class CargoAlicuota(models.Model):
         return _redondear(min(max(faltante, Decimal("0.0")), CIEN), UN_DECIMAL)
 
 
+from django.core.exceptions import ValidationError
+from django.db import models
+
+
 class DocumentoNormativo(models.Model):
     class TipoDoc(models.TextChoices):
         LEY_PH = "ley_propiedad_horizontal", "Ley de Propiedad Horizontal"
         REGLAMENTO = "reglamento_interno", "Reglamento Interno"
+        ACTA = "acta", "Acta"
 
     edificio = models.ForeignKey(
         Edificio,
@@ -342,13 +347,78 @@ class DocumentoNormativo(models.Model):
         blank=True,
         related_name="documentos_normativos",
     )
-    tipo_documento = models.CharField(max_length=40, choices=TipoDoc.choices)
+    tipo_documento = models.CharField(
+        max_length=40,
+        choices=TipoDoc.choices,
+        db_index=True,
+    )
     titulo = models.CharField(max_length=200)
     vigente = models.BooleanField(default=True)
     actualizado_en = models.DateTimeField(auto_now=True)
 
+    # --- Campos exclusivos cuando tipo_documento == ACTA ---
+    fecha_acta = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha del acta",
+    )
+    quorum = models.CharField(
+        max_length=160,
+        blank=True,
+        verbose_name="Quórum",
+        help_text="Ej. 18 de 24 copropietarios (75%) o 65% de alícuotas.",
+    )
+    orden_del_dia = models.TextField(
+        blank=True,
+        verbose_name="Orden del día",
+        help_text="Puntos tratados en la sesión (uno por línea).",
+    )
+    compromisos = models.TextField(
+        blank=True,
+        verbose_name="Compromisos / acuerdos",
+        help_text="Responsables, tareas y fechas límite.",
+    )
+
+    class Meta:
+        ordering = ["-fecha_acta", "-actualizado_en", "-id"]
+        verbose_name = "Documento normativo"
+        verbose_name_plural = "Documentos normativos"
+
     def __str__(self):
+        if self.tipo_documento == self.TipoDoc.ACTA and self.fecha_acta:
+            return f"{self.titulo} ({self.fecha_acta:%Y-%m-%d})"
         return self.titulo
+
+    def clean(self):
+        super().clean()
+        errores = {}
+
+        if self.tipo_documento == self.TipoDoc.ACTA:
+            if not self.fecha_acta:
+                errores["fecha_acta"] = "La fecha es obligatoria cuando el documento es un acta."
+            if not (self.quorum or "").strip():
+                errores["quorum"] = "El quórum es obligatorio cuando el documento es un acta."
+            if not (self.orden_del_dia or "").strip():
+                errores["orden_del_dia"] = "El orden del día es obligatorio cuando el documento es un acta."
+            if not (self.compromisos or "").strip():
+                errores["compromisos"] = "Los compromisos son obligatorios cuando el documento es un acta."
+
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        if self.tipo_documento != self.TipoDoc.ACTA:
+            self.fecha_acta = None
+            self.quorum = ""
+            self.orden_del_dia = ""
+            self.compromisos = ""
+        else:
+            self.quorum = (self.quorum or "").strip()
+            self.orden_del_dia = (self.orden_del_dia or "").strip()
+            self.compromisos = (self.compromisos or "").strip()
+
+        super().save(*args, **kwargs)
+
 
 
 class FragmentoNormativo(models.Model):

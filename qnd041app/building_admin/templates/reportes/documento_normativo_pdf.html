@@ -1,0 +1,76 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ documento.titulo }} — {{ edificio_nombre }}</title>
+  <link href="{% static 'css/pdf2.css' %}" rel="stylesheet">
+</head>
+<body>
+  <article class="documento-normativo-doc">
+    <header>
+      <div class="logo"><img src="{% static 'css/logo.png' %}" alt="SmartBusinessPlatforms"></div>
+      <h2>
+        {% if es_acta %}
+          Acta de sesión — {{ documento.titulo }}
+        {% else %}
+          {{ documento.get_tipo_documento_display }} — {{ documento.titulo }}
+        {% endif %}
+      </h2>
+      <p>
+        <strong>Edificio:</strong> {{ edificio_nombre }}{% if edificio %} ({{ edificio.codigo }}){% endif %}<br>
+        <strong>Vigencia:</strong> {% if documento.vigente %}Vigente{% else %}No vigente{% endif %} ·
+        <strong>Última actualización:</strong> {{ documento.actualizado_en|date:"d/m/Y H:i" }}
+      </p>
+    </header>
+
+    {% if es_acta %}
+      <section>
+        <dl class="ficha">
+          <div><dt>Fecha del acta</dt><dd>{{ documento.fecha_acta|date:"d/m/Y"|default:"No registrada" }}</dd></div>
+          <div><dt>Quórum</dt><dd>{{ documento.quorum|default:"No registrado" }}</dd></div>
+        </dl>
+
+        <h3>Orden del día</h3>
+        {% if lineas_orden_del_dia %}
+          <ol>
+            {% for punto in lineas_orden_del_dia %}
+              <li>{{ punto }}</li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="vacio">Sin puntos registrados en el orden del día.</p>
+        {% endif %}
+
+        <h3>Compromisos y acuerdos</h3>
+        {% if lineas_compromisos %}
+          <ul>
+            {% for acuerdo in lineas_compromisos %}
+              <li>{{ acuerdo }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="vacio">Sin compromisos registrados en esta acta.</p>
+        {% endif %}
+      </section>
+    {% else %}
+      <section>
+        <p>
+          Documento normativo catalogado como <strong>{{ documento.get_tipo_documento_display }}</strong>
+          para <strong>{{ edificio_nombre }}</strong>.
+        </p>
+      </section>
+    {% endif %}
+
+    <footer>
+      <div class="verificacion">
+        {% if qr_url %}<img src="{{ qr_url }}" alt="QR de trazabilidad">{% endif %}
+        <p>
+          Administrador Operativo: <strong>Santiago Silva Mauricio</strong> — HOMEDETAIL COSD.S.A.S<br>
+          Ref. documento: <strong>DOC-{{ documento.id }}</strong>
+        </p>
+      </div>
+    </footer>
+  </article>
+</body>
+</html>

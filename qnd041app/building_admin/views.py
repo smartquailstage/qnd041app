@@ -1405,3 +1405,88 @@ def pdf_comunicado(request, pk):
     )
 
     return response
+
+
+import weasyprint
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+from django.utils.text import slugify
+
+from .models import DocumentoNormativo
+
+
+def pdf_documento_normativo(request, pk):
+    """
+    Genera un PDF formal para un DocumentoNormativo (Ley, Reglamento o Acta)
+    con código QR de trazabilidad y estilos de pdf2.css.
+    """
+    documento = get_object_or_404(
+        DocumentoNormativo.objects.select_related("edificio"),
+        pk=pk,
+    )
+
+    es_acta = documento.tipo_documento == DocumentoNormativo.TipoDoc.ACTA
+
+    lineas_orden_del_dia = (
+        [
+            linea.strip()
+            for linea in (documento.orden_del_dia or "").splitlines()
+            if linea.strip()
+        ]
+        if es_acta
+        else []
+    )
+    lineas_compromisos = (
+        [
+            linea.strip()
+            for linea in (documento.compromisos or "").splitlines()
+            if linea.strip()
+        ]
+        if es_acta
+        else []
+    )
+
+    edificio_codigo = documento.edificio.codigo if documento.edificio else "GLOBAL"
+    edificio_nombre = documento.edificio.nombre if documento.edificio else "General / Multi-edificio"
+
+    if es_acta:
+        fecha_ref = documento.fecha_acta.strftime("%Y-%m-%d") if documento.fecha_acta else "s-f"
+        qr_payload = (
+            f"DOC-ACTA | ID: {documento.id} | "
+            f"Edificio: {edificio_codigo} | "
+            f"Fecha: {fecha_ref} | "
+            f"Quorum: {documento.quorum or 'N/A'}"
+        )
+    else:
+        qr_payload = (
+            f"DOC-NORM | ID: {documento.id} | "
+            f"Tipo: {documento.tipo_documento} | "
+            f"Edificio: {edificio_codigo} | "
+            f"Vigente: {'SI' if documento.vigente else 'NO'}"
+        )
+
+    html = render_to_string(
+        "reportes/documento_normativo_pdf.html",
+        {
+            "documento": documento,
+            "edificio": documento.edificio,
+            "edificio_nombre": edificio_nombre,
+            "es_acta": es_acta,
+            "lineas_orden_del_dia": lineas_orden_del_dia,
+            "lineas_compromisos": lineas_compromisos,
+            "qr_url": _qr_data_url(qr_payload),
+        },
+    )
+
+    slug_titulo = slugify(documento.titulo)[:40] or f"doc-{documento.id}"
+    filename = f"Documento_{documento.tipo_documento}_{edificio_codigo}_{slug_titulo}_{documento.id}.pdf"
+
+    response = HttpResponse(content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    weasyprint.HTML(string=html, base_url=request.build_absolute_uri()).write_pdf(
+        response,
+        stylesheets=[weasyprint.CSS("building_admin/static/css/pdf2.css")],
+        presentational_hints=True,
+    )
+    return response

@@ -375,14 +375,140 @@ class CargoAlicuotaAdmin(ModelAdmin):
 
 
 
+from django.contrib import admin
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+
+from .models import DocumentoNormativo
+
+from django.contrib import admin
+from django.urls import NoReverseMatch, path, reverse
+from django.utils.html import format_html
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+
+from .models import DocumentoNormativo
+from .views import pdf_documento_normativo
+
+
 @admin.register(DocumentoNormativo)
 class DocumentoNormativoAdmin(ModelAdmin):
-    list_display = ("titulo", "tipo_documento", "edificio", "vigente", "actualizado_en")
-    list_filter = ("tipo_documento", "vigente", "edificio")
-    search_fields = ("titulo", "edificio__nombre")
+    list_display = (
+        "titulo",
+        "tipo_badge",
+        "edificio",
+        "fecha_acta",
+        "vigente",
+        "actualizado_en",
+        "accion_pdf",
+    )
+    list_filter = ("tipo_documento", "vigente", "edificio", "fecha_acta")
+    search_fields = (
+        "titulo",
+        "edificio__nombre",
+        "edificio__codigo",
+        "quorum",
+        "orden_del_dia",
+        "compromisos",
+    )
     autocomplete_fields = ("edificio",)
-    list_editable = ("vigente",)
-    inlines = [FragmentoNormativoInline]
+    readonly_fields = ("actualizado_en", "boton_pdf_form")
+    date_hierarchy = "fecha_acta"
+
+    fieldsets = (
+        (
+            "Información del documento",
+            {
+                "fields": (
+                    "edificio",
+                    "tipo_documento",
+                    "titulo",
+                    "vigente",
+                    "boton_pdf_form",
+                ),
+            },
+        ),
+        (
+            "Datos del acta",
+            {
+                "classes": ("documento-normativo-fieldset-acta",),
+                "fields": (
+                    ("fecha_acta", "quorum"),
+                    "orden_del_dia",
+                    "compromisos",
+                ),
+            },
+        ),
+        (
+            "Auditoría",
+            {
+                "classes": ("collapse",),
+                "fields": ("actualizado_en",),
+            },
+        ),
+    )
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<int:pk>/pdf/",
+                self.admin_site.admin_view(pdf_documento_normativo),
+                name="building_admin_documento_normativo_pdf",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def _pdf_url(self, obj):
+        if not obj or not obj.pk:
+            return None
+        candidatos = [
+            f"{self.admin_site.name}:building_admin_documento_normativo_pdf",
+            "admin:building_admin_documento_normativo_pdf",
+            "building_admin:documento_normativo_pdf",
+            "building_admin_documento_normativo_pdf",
+        ]
+        for nombre in candidatos:
+            try:
+                return reverse(nombre, args=[obj.pk])
+            except NoReverseMatch:
+                continue
+        return None
+
+    @display(description="Tipo de documento", label=True)
+    def tipo_badge(self, obj):
+        return obj.get_tipo_documento_display()
+
+    @display(description="PDF")
+    def accion_pdf(self, obj):
+        url = self._pdf_url(obj)
+        if not url:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="inline-flex items-center gap-1 rounded-md border border-base-300 '
+            'bg-base-50 px-2.5 py-1 text-xs font-medium text-primary-600 '
+            'hover:bg-primary-50 dark:border-base-700 dark:bg-base-900 dark:text-primary-400">'
+            "Descargar PDF</a>",
+            url,
+        )
+
+    @display(description="Documento PDF")
+    def boton_pdf_form(self, obj):
+        if not obj or not obj.pk:
+            return "Guarda el documento primero para habilitar la descarga del PDF."
+        url = self._pdf_url(obj)
+        if not url:
+            return "Ruta PDF no disponible en este sitio."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 '
+            'text-sm font-semibold text-white shadow-sm hover:bg-primary-700">'
+            "Descargar PDF</a>",
+            url,
+        )
+
+    class Media:
+        js = ("js/documento_normativo_admin.js",)
 
 
 @admin.register(FragmentoNormativo)
