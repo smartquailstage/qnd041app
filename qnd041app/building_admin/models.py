@@ -873,6 +873,22 @@ class RenglonPresupuestoEdificio(models.Model):
         return f"{self.get_categoria_display()} — {self.rubro_display}: ${self.monto_usd:,.2f}"
 
 
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
+from django.db import models
+
+
+def _ruta_proforma_mantenimiento(instance, filename):
+    edificio_codigo = instance.edificio.codigo if instance.edificio_id else "sin_edificio"
+    return f"mantenimientos/{edificio_codigo}/proformas/{filename}"
+
+
+PROFORMA_VALIDATOR = FileExtensionValidator(
+    allowed_extensions=["pdf", "png", "jpg", "jpeg", "webp"],
+    message="Solo se permiten archivos PDF o imágenes (PNG, JPG, JPEG, WEBP).",
+)
+
+
 class OrdenMantenimiento(models.Model):
     class TipoMantenimiento(models.TextChoices):
         PREVENTIVO = "preventivo", "Preventivo"
@@ -882,6 +898,12 @@ class OrdenMantenimiento(models.Model):
         PENDIENTE = "pendiente", "Pendiente"
         EN_PROCESO = "en_proceso", "En proceso"
         CERRADO = "cerrado", "Cerrado"
+
+    class ProformaAprobada(models.TextChoices):
+        NINGUNA = "ninguna", "No aprobada / Pendiente"
+        PROFORMA_1 = "proforma_1", "Proforma 1 aprobada"
+        PROFORMA_2 = "proforma_2", "Proforma 2 aprobada"
+        PROFORMA_3 = "proforma_3", "Proforma 3 aprobada"
 
     edificio = models.ForeignKey(
         Edificio, on_delete=models.CASCADE, related_name="mantenimientos"
@@ -914,11 +936,67 @@ class OrdenMantenimiento(models.Model):
         max_digits=12, decimal_places=2, null=True, blank=True
     )
 
+    # --- Proformas de mantenimiento ---
+    proforma_1 = models.FileField(
+        upload_to=_ruta_proforma_mantenimiento,
+        validators=[PROFORMA_VALIDATOR],
+        null=True,
+        blank=True,
+        verbose_name="Proforma 1",
+    )
+    proforma_2 = models.FileField(
+        upload_to=_ruta_proforma_mantenimiento,
+        validators=[PROFORMA_VALIDATOR],
+        null=True,
+        blank=True,
+        verbose_name="Proforma 2",
+    )
+    proforma_3 = models.FileField(
+        upload_to=_ruta_proforma_mantenimiento,
+        validators=[PROFORMA_VALIDATOR],
+        null=True,
+        blank=True,
+        verbose_name="Proforma 3",
+    )
+    proforma_aprobada = models.CharField(
+        max_length=16,
+        choices=ProformaAprobada.choices,
+        default=ProformaAprobada.NINGUNA,
+        verbose_name="Estado de aprobación de proforma",
+    )
+
     class Meta:
         ordering = ["-fecha_programada", "-id"]
 
     def __str__(self):
         return f"[{self.get_rubro_display()}] {self.titulo}"
+
+    @property
+    def esta_proforma_aprobada(self) -> bool:
+        return self.proforma_aprobada != self.ProformaAprobada.NINGUNA
+
+    @property
+    def archivo_proforma_aprobada(self):
+        mapa = {
+            self.ProformaAprobada.PROFORMA_1: self.proforma_1,
+            self.ProformaAprobada.PROFORMA_2: self.proforma_2,
+            self.ProformaAprobada.PROFORMA_3: self.proforma_3,
+        }
+        return mapa.get(self.proforma_aprobada)
+
+    def clean(self):
+        super().clean()
+        if self.proforma_aprobada != self.ProformaAprobada.NINGUNA:
+            archivo = self.archivo_proforma_aprobada
+            if not archivo:
+                raise ValidationError(
+                    {
+                        "proforma_aprobada": (
+                            f"No puedes marcar {self.get_proforma_aprobada_display().lower()} "
+                            "si no has subido ese archivo."
+                        )
+                    }
+                )
 
 
 class Insumo(models.Model):
