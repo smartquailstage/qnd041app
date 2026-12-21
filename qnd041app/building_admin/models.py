@@ -1246,3 +1246,305 @@ class Comunicado(models.Model):
             self.cuerpo = ""
 
         super().save(*args, **kwargs)
+
+
+from decimal import Decimal
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator, MinValueValidator, RegexValidator
+from django.db import models
+from django.utils import timezone
+
+
+def _ruta_comprobante_egreso(instance, filename):
+    codigo = instance.edificio.codigo if instance.edificio_id else "sin_edificio"
+    fecha = instance.fecha_emision or timezone.localdate()
+    return f"egresos/{codigo}/{fecha:%Y/%m}/{filename}"
+
+
+COMPROBANTE_VALIDATOR = FileExtensionValidator(
+    allowed_extensions=["pdf", "xml", "png", "jpg", "jpeg", "webp"],
+    message="Solo se permiten comprobantes en PDF, XML o imágenes (PNG, JPG, JPEG, WEBP).",
+)
+
+RUC_CI_VALIDATOR = RegexValidator(
+    regex=r"^(\d{10}|\d{13})$",
+    message="Ingrese un RUC (13 dígitos) o cédula (10 dígitos) válido.",
+)
+
+
+class EgresoEdificio(models.Model):
+    class RubroEgreso(models.TextChoices):
+        GENERAL = "general", "General"
+        SERVICIOS = "servicios", "Servicios"
+        LIMPIEZA = "limpieza", "Limpieza"
+        SEGURIDAD = "seguridad", "Seguridad"
+        ADMINISTRACION = "administracion", "Administración"
+        LUZ = "luz", "Luz"
+        AGUA = "agua", "Agua"
+
+    class TipoComprobante(models.TextChoices):
+        FACTURA = "factura", "Factura"
+        NOTA_VENTA = "nota_venta", "Nota de venta"
+        LIQUIDACION_COMPRA = "liquidacion_compra", "Liquidación de compra"
+        RECIBO = "recibo", "Recibo / Comprobante interno"
+        NOTA_DEBITO = "nota_debito", "Nota de débito"
+
+    class CategoriaEgreso(models.TextChoices):
+        ORDINARIO = "ordinario", "Ordinario (expensa común)"
+        EXTRAORDINARIO = "extraordinario", "Extraordinario"
+        FONDO_RESERVA = "fondo_reserva", "Fondo de reserva"
+
+    class MetodoPago(models.TextChoices):
+        TRANSFERENCIA = "transferencia", "Transferencia bancaria"
+        DEPOSITO = "deposito", "Depósito"
+        CHEQUE = "cheque", "Cheque"
+        EFECTIVO = "efectivo", "Efectivo / Caja chica"
+        TARJETA = "tarjeta", "Tarjeta corporativa"
+
+    class EstadoPago(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente de pago"
+        PAGADO = "pagado", "Pagado"
+        ANULADO = "anulado", "Anulado"
+
+    edificio = models.ForeignKey(
+        Edificio,
+        on_delete=models.CASCADE,
+        related_name="egresos",
+    )
+    orden_mantenimiento = models.ForeignKey(
+        OrdenMantenimiento,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="egresos",
+        verbose_name="Orden de mantenimiento",
+    )
+    area_comun = models.ForeignKey(
+        AreaComun,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="egresos",
+        verbose_name="Área común",
+    )
+    rubro = models.CharField(
+        max_length=32,
+        choices=RubroEgreso.choices,
+        default=RubroEgreso.GENERAL,
+        db_index=True,
+        verbose_name="Rubro presupuestario",
+    )
+    categoria = models.CharField(
+        max_length=20,
+        choices=CategoriaEgreso.choices,
+        default=CategoriaEgreso.ORDINARIO,
+        db_index=True,
+    )
+
+    # --- Datos del proveedor y comprobante ---
+    proveedor_nombre = models.CharField(
+        max_length=180,
+        verbose_name="Proveedor / Razón social",
+    )
+    proveedor_identificacion = models.CharField(
+        max_length=13,
+        blank=True,
+        validators=[RUC_CI_VALIDATOR],
+        verbose_name="RUC / CI proveedor",
+    )
+    tipo_comprobante = models.CharField(
+        max_length=24,
+        choices=TipoComprobante.choices,
+        default=TipoComprobante.FACTURA,
+    )
+    numero_comprobante = models.CharField(
+        max_length=40,
+        verbose_name="Número de factura / comprobante",
+        help_text="Ej. 001-001-000001234.",
+    )
+    clave_acceso_sri = models.CharField(
+        max_length=49,
+        blank=True,
+        verbose_name="Clave de acceso / Autorización SRI",
+    )
+    concepto = models.CharField(max_length=240)
+    observaciones = models.TextField(blank=True)
+
+    # --- Fechas y período contable ---
+    fecha_emision = models.DateField(db_index=True, verbose_name="Fecha de emisión")
+    fecha_vencimiento = models.DateField(
+        null=True, blank=True, verbose_name="Fecha de vencimiento"
+    )
+    fecha_pago = models.DateField(null=True, blank=True, verbose_name="Fecha de pago")
+    periodo_anio = models.PositiveSmallIntegerField(db_index=True)
+    periodo_mes = models.PositiveSmallIntegerField(db_index=True)
+
+    # --- Montos e impuestos ---
+    subtotal_gravado = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Subtotal gravado (IVA)",
+    )
+    subtotal_cero = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Subtotal tarifa 0%",
+    )
+    iva_monto = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="IVA",
+    )
+    retencion_fuente = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Retención en la fuente",
+    )
+    retencion_iva = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Retención de IVA",
+    )
+    total_comprobante = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=CERO,
+        validators=[MinValueValidator(CERO)],
+        verbose_name="Total comprobante",
+    )
+
+    # --- Tesorería y soporte ---
+    estado = models.CharField(
+        max_length=16,
+        choices=EstadoPago.choices,
+        default=EstadoPago.PENDIENTE,
+        db_index=True,
+    )
+    metodo_pago = models.CharField(
+        max_length=20,
+        choices=MetodoPago.choices,
+        blank=True,
+        verbose_name="Método de pago",
+    )
+    referencia_pago = models.CharField(
+        max_length=80,
+        blank=True,
+        verbose_name="Referencia / N.º transferencia o cheque",
+    )
+    archivo_comprobante = models.FileField(
+        upload_to=_ruta_comprobante_egreso,
+        validators=[COMPROBANTE_VALIDATOR],
+        null=True,
+        blank=True,
+        verbose_name="Archivo de factura / soporte",
+    )
+
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-fecha_emision", "-id"]
+        verbose_name = "Egreso del edificio"
+        verbose_name_plural = "Egresos del edificio"
+        indexes = [
+            models.Index(fields=["edificio", "periodo_anio", "periodo_mes"]),
+            models.Index(fields=["edificio", "estado"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edificio", "proveedor_identificacion", "numero_comprobante"],
+                condition=~models.Q(numero_comprobante=""),
+                name="uniq_egreso_comprobante_por_edificio",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.edificio.codigo} | {self.numero_comprobante} - {self.proveedor_nombre}"
+
+    @property
+    def subtotal_total(self) -> Decimal:
+        return _redondear(
+            (self.subtotal_gravado or CERO) + (self.subtotal_cero or CERO)
+        )
+
+    @property
+    def total_retenciones(self) -> Decimal:
+        return _redondear(
+            (self.retencion_fuente or CERO) + (self.retencion_iva or CERO)
+        )
+
+    @property
+    def valor_neto_a_pagar(self) -> Decimal:
+        neto = (self.total_comprobante or CERO) - self.total_retenciones
+        return neto if neto > CERO else CERO
+
+    def clean(self):
+        super().clean()
+        errores = {}
+
+        if self.fecha_emision:
+            if not self.periodo_anio:
+                self.periodo_anio = self.fecha_emision.year
+            if not self.periodo_mes:
+                self.periodo_mes = self.fecha_emision.month
+
+        if self.periodo_mes and not (1 <= self.periodo_mes <= 12):
+            errores["periodo_mes"] = "El mes del período debe estar entre 1 y 12."
+
+        calculado_total = _redondear(
+            (self.subtotal_gravado or CERO)
+            + (self.subtotal_cero or CERO)
+            + (self.iva_monto or CERO)
+        )
+        if self.total_comprobante and self.total_comprobante != calculado_total:
+            errores["total_comprobante"] = (
+                f"El total (${self.total_comprobante}) no coincide con "
+                f"subtotal gravado + subtotal 0% + IVA (${calculado_total})."
+            )
+
+        if self.estado == self.EstadoPago.PAGADO and not self.fecha_pago:
+            errores["fecha_pago"] = "Indica la fecha de pago cuando el egreso está pagado."
+
+        if (
+            self.orden_mantenimiento_id
+            and self.edificio_id
+            and self.orden_mantenimiento.edificio_id != self.edificio_id
+        ):
+            errores["orden_mantenimiento"] = (
+                "La orden de mantenimiento pertenece a otro edificio."
+            )
+
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        if self.fecha_emision:
+            self.periodo_anio = self.periodo_anio or self.fecha_emision.year
+            self.periodo_mes = self.periodo_mes or self.fecha_emision.month
+
+        if not self.total_comprobante or self.total_comprobante == CERO:
+            self.total_comprobante = _redondear(
+                (self.subtotal_gravado or CERO)
+                + (self.subtotal_cero or CERO)
+                + (self.iva_monto or CERO)
+            )
+
+        if (
+            self.estado == self.EstadoPago.PAGADO
+            and self.orden_mantenimiento_id
+            and self.orden_mantenimiento.costo_real is None
+        ):
+            self.orden_mantenimiento.costo_real = self.valor_neto_a_pagar
+            self.orden_mantenimiento.save(update_fields=["costo_real"])
+
+        super().save(*args, **kwargs)

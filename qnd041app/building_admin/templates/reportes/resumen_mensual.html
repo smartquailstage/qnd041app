@@ -25,14 +25,15 @@
   <article id="contents">
     <h2>Contenido</h2>
     <ol>
-        <li><a href="#edificio-title">1. Resumen del mes</a></li>
-        <li><a href="#metricas-title">2. Métricas mensuales del edificio</a></li>
-        <li><a href="#presupuesto-title">3. Presupuesto anual y ejecución</a></li>
-        <li><a href="#insumos-title">4. Control de insumos y gastos variables</a></li>
-        <li><a href="#mantenimientos-title">5. Órdenes de mantenimiento del período</a></li>
-        <li><a href="#analitica-title">6. Analítica y gráficos del período</a></li>
-        <li><a href="#verificacion-title">7. Código QR y trazabilidad</a></li>
-        <li><a href="#detalle-expensas-title">8. Detalle de pago de expensas</a></li>
+      <li><a href="#edificio-title">1. Resumen del mes</a></li>
+      <li><a href="#metricas-title">2. Métricas mensuales del edificio</a></li>
+      <li><a href="#presupuesto-title">3. Presupuesto anual y ejecución</a></li>
+      <li><a href="#insumos-title">4. Control de insumos y gastos variables</a></li>
+      <li><a href="#egresos-title">5. Egresos facturados y retenciones</a></li>
+      <li><a href="#mantenimientos-title">6. Órdenes de mantenimiento del período</a></li>
+      <li><a href="#analitica-title">7. Analítica y gráficos del período</a></li>
+      <li><a href="#verificacion-title">8. Código QR y trazabilidad</a></li>
+      <li><a href="#detalle-expensas-title">9. Detalle de pago de expensas</a></li>
     </ol>
   </article>
 
@@ -46,68 +47,85 @@
     </div>
 
     <h3>Recaudación de expensas y ejecución presupuestaria</h3>
-      <div class="avance">
-        <p>Expensas ordinarias recaudadas<strong>{% if metricas.pct_ordinarias is not None %}{{ metricas.pct_ordinarias|floatformat:1 }}%{% else %}—{% endif %}</strong></p>
-        <div class="barra">{% if metricas.pct_ordinarias is not None %}<span style="width:{{ metricas.pct_ordinarias|stringformat:".2f" }}%"></span>{% endif %}</div>
-      </div>
-      <div class="avance">
-        <p>Expensas extraordinarias recaudadas<strong>{% if metricas.pct_extraordinarias is not None %}{{ metricas.pct_extraordinarias|floatformat:1 }}%{% else %}—{% endif %}</strong></p>
-        <div class="barra">{% if metricas.pct_extraordinarias is not None %}<span style="width:{{ metricas.pct_extraordinarias|stringformat:".2f" }}%"></span>{% endif %}</div>
-      </div>
-      <div class="avance">
-        <p>Ejecución presupuesto anual ({{ metricas.presupuesto.anio }})<strong>{% if metricas.presupuesto.existe %}{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%{% else %}Sin ppto.{% endif %}</strong></p>
-        <div class="barra">{% if metricas.presupuesto.existe %}<span style="width:{{ metricas.presupuesto.pct_ejecutado|stringformat:".2f" }}%"></span>{% endif %}</div>
-      </div>
+    <div class="avance">
+      <p>Expensas ordinarias recaudadas<strong>{% if metricas.pct_ordinarias is not None %}{{ metricas.pct_ordinarias|floatformat:1 }}%{% else %}—{% endif %}</strong></p>
+      <div class="barra">{% if metricas.pct_ordinarias is not None %}<span style="width:{{ metricas.pct_ordinarias|stringformat:".2f" }}%"></span>{% endif %}</div>
+    </div>
+    <div class="avance">
+      <p>Expensas extraordinarias recaudadas<strong>{% if metricas.pct_extraordinarias is not None %}{{ metricas.pct_extraordinarias|floatformat:1 }}%{% else %}—{% endif %}</strong></p>
+      <div class="barra">{% if metricas.pct_extraordinarias is not None %}<span style="width:{{ metricas.pct_extraordinarias|stringformat:".2f" }}%"></span>{% endif %}</div>
+    </div>
+    <div class="avance">
+      <p>Ejecución presupuesto anual ({{ metricas.presupuesto.anio }})<strong>{% if metricas.presupuesto.existe %}{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%{% else %}Sin ppto.{% endif %}</strong></p>
+      <div class="barra">{% if metricas.presupuesto.existe %}<span style="width:{{ metricas.presupuesto.pct_ejecutado|stringformat:".2f" }}%"></span>{% endif %}</div>
+    </div>
 
     <h3>Edificio y período</h3>
     <dl class="ficha">
-        <div><dt>Edificio</dt><dd>{{ edificio.nombre }}</dd></div>
-        <div><dt>Código</dt><dd>{{ edificio.codigo }}</dd></div>
-        <div><dt>Dirección</dt><dd>{{ edificio.direccion }}</dd></div>
-        <div><dt>Estado</dt><dd>{% if edificio.activo %}Activo{% else %}Inactivo{% endif %}</dd></div>
-        <div><dt>Período</dt><dd>{{ periodo }}</dd></div>
-        <div><dt>Presupuesto {{ metricas.presupuesto.anio }}</dt><dd>{{ metricas.presupuesto.estado }}</dd></div>
+      <div><dt>Edificio</dt><dd>{{ edificio.nombre }}</dd></div>
+      <div><dt>Código</dt><dd>{{ edificio.codigo }}</dd></div>
+      <div><dt>Dirección</dt><dd>{{ edificio.direccion }}</dd></div>
+      <div><dt>Estado</dt><dd>{% if edificio.activo %}Activo{% else %}Inactivo{% endif %}</dd></div>
+      <div><dt>Período</dt><dd>{{ periodo }}</dd></div>
+      <div><dt>Presupuesto {{ metricas.presupuesto.anio }}</dt><dd>{{ metricas.presupuesto.estado }}</dd></div>
     </dl>
   </article>
 
   <article id="metricas">
     <h2 id="metricas-title">2. Métricas mensuales del edificio</h2>
+
     <h3>Cargos, recaudación y morosidad ({{ metricas.periodo }})</h3>
     <dl class="kpis">
-          <div><dt>Unidades facturadas</dt><dd>{{ metricas.cargos.unidades_facturadas }}</dd></div>
-          <div><dt>Total facturado (mes)</dt><dd>${{ metricas.cargos.total_facturado|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Saldo anterior arrastrado</dt><dd>${{ metricas.cargos.total_saldo_anterior|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Total exigible</dt><dd>${{ metricas.cargos.total_exigible|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Total recaudado</dt><dd>${{ metricas.cargos.total_pagado|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Total morosidad (edificio)</dt><dd>${{ metricas.total_morosidad|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Total meses atrasados</dt><dd>{{ metricas.total_meses_atrasados }}</dd></div>
-          <div><dt>Unidades con morosidad</dt><dd>{{ metricas.cargos.unidades_con_morosidad }}</dd></div>
-          <div><dt>Unidades con cargo pagado</dt><dd>{{ metricas.cargos.pagados }}</dd></div>
-          <div><dt>Unidades con cargo vencido</dt><dd>{{ metricas.cargos.vencidos }}</dd></div>
-        </dl>
+      <div><dt>Unidades facturadas</dt><dd>{{ metricas.cargos.unidades_facturadas }}</dd></div>
+      <div><dt>Total facturado (mes)</dt><dd>${{ metricas.cargos.total_facturado|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Saldo anterior arrastrado</dt><dd>${{ metricas.cargos.total_saldo_anterior|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total exigible</dt><dd>${{ metricas.cargos.total_exigible|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total recaudado</dt><dd>${{ metricas.cargos.total_pagado|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total morosidad (edificio)</dt><dd>${{ metricas.total_morosidad|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total meses atrasados</dt><dd>{{ metricas.total_meses_atrasados }}</dd></div>
+      <div><dt>Unidades con morosidad</dt><dd>{{ metricas.cargos.unidades_con_morosidad }}</dd></div>
+      <div><dt>Unidades con cargo pagado</dt><dd>{{ metricas.cargos.pagados }}</dd></div>
+      <div><dt>Unidades con cargo vencido</dt><dd>{{ metricas.cargos.vencidos }}</dd></div>
+    </dl>
+
+    <h3>Egresos facturados ({{ metricas.periodo }})</h3>
+    <dl class="kpis">
+      <div><dt>Comprobantes válidos</dt><dd>{{ metricas.egresos.total_comprobantes }}</dd></div>
+      <div><dt>Pagados / Pendientes</dt><dd>{{ metricas.egresos.pagados }} / {{ metricas.egresos.pendientes }}</dd></div>
+      <div><dt>Anulados</dt><dd>{{ metricas.egresos.anulados }}</dd></div>
+      <div><dt>Subtotal gravado</dt><dd>${{ metricas.egresos.subtotal_gravado|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Subtotal 0%</dt><dd>${{ metricas.egresos.subtotal_cero|floatformat:2|intcomma }}</dd></div>
+      <div><dt>IVA total</dt><dd>${{ metricas.egresos.iva_total|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total bruto</dt><dd>${{ metricas.egresos.total_bruto|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Retenciones</dt><dd>${{ metricas.egresos.total_retenciones|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Neto a pagar</dt><dd>${{ metricas.egresos.total_neto|floatformat:2|intcomma }}</dd></div>
+    </dl>
+
     <h3>Insumos y gastos variables ({{ metricas.periodo }})</h3>
     <dl class="kpis">
-          <div><dt>Registros de control</dt><dd>{{ metricas.insumos.items }}</dd></div>
-          <div><dt>Gasto variable en insumos</dt><dd>${{ metricas.insumos.total_gasto_variable|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Prorrateable a alícuota</dt><dd>${{ metricas.insumos.total_prorrateable|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Insumos bajo stock mínimo</dt><dd>{{ metricas.insumos.bajo_stock }}</dd></div>
-        </dl>
+      <div><dt>Registros de control</dt><dd>{{ metricas.insumos.items }}</dd></div>
+      <div><dt>Gasto variable en insumos</dt><dd>${{ metricas.insumos.total_gasto_variable|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Prorrateable a alícuota</dt><dd>${{ metricas.insumos.total_prorrateable|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Insumos bajo stock mínimo</dt><dd>{{ metricas.insumos.bajo_stock }}</dd></div>
+    </dl>
+
     <h3>Órdenes de mantenimiento</h3>
     <dl class="kpis">
-          <div><dt>Órdenes del mes</dt><dd>{{ metricas.mantenimientos.total }}</dd></div>
-          <div><dt>Cerradas</dt><dd>{{ metricas.mantenimientos.cerrados }}</dd></div>
-          <div><dt>En proceso</dt><dd>{{ metricas.mantenimientos.en_proceso }}</dd></div>
-          <div><dt>Pendientes</dt><dd>{{ metricas.mantenimientos.pendientes }}</dd></div>
-          <div><dt>Costo estimado</dt><dd>${{ metricas.mantenimientos.costo_estimado|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Costo real</dt><dd>${{ metricas.mantenimientos.costo_real|floatformat:2|intcomma }}</dd></div>
-        </dl>
+      <div><dt>Órdenes del mes</dt><dd>{{ metricas.mantenimientos.total }}</dd></div>
+      <div><dt>Cerradas</dt><dd>{{ metricas.mantenimientos.cerrados }}</dd></div>
+      <div><dt>En proceso</dt><dd>{{ metricas.mantenimientos.en_proceso }}</dd></div>
+      <div><dt>Pendientes</dt><dd>{{ metricas.mantenimientos.pendientes }}</dd></div>
+      <div><dt>Costo estimado</dt><dd>${{ metricas.mantenimientos.costo_estimado|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Costo real</dt><dd>${{ metricas.mantenimientos.costo_real|floatformat:2|intcomma }}</dd></div>
+    </dl>
+
     <h3>Limpieza de áreas comunes</h3>
     <dl class="kpis">
-          <div><dt>Registros de limpieza</dt><dd>{{ metricas.limpiezas.total }}</dd></div>
-          <div><dt>Completadas</dt><dd>{{ metricas.limpiezas.completadas }}</dd></div>
-          <div><dt>Observadas</dt><dd>{{ metricas.limpiezas.observadas }}</dd></div>
-          <div><dt>Programadas</dt><dd>{{ metricas.limpiezas.programadas }}</dd></div>
-        </dl>
+      <div><dt>Registros de limpieza</dt><dd>{{ metricas.limpiezas.total }}</dd></div>
+      <div><dt>Completadas</dt><dd>{{ metricas.limpiezas.completadas }}</dd></div>
+      <div><dt>Observadas</dt><dd>{{ metricas.limpiezas.observadas }}</dd></div>
+      <div><dt>Programadas</dt><dd>{{ metricas.limpiezas.programadas }}</dd></div>
+    </dl>
   </article>
 
   <article id="presupuesto">
@@ -162,94 +180,208 @@
 
   <article id="insumos">
     <h2 id="insumos-title">4. Control de insumos y gastos variables</h2>
-      {% if insumos_detalle %}
-        <table>
-          <thead><tr><th>Insumo</th><th>Categoría</th><th>Área común</th><th>Orden mant.</th><th class="num">Stock inicial</th><th class="num">Comprado</th><th class="num">Consumido</th><th class="num">Stock final</th><th>Prorrateable</th><th>Comprobante</th><th class="num">Gasto variable</th></tr></thead>
-          <tbody>
-          {% for control in insumos_detalle %}
-            <tr>
-              <td>{{ control.insumo.nombre }}</td>
-              <td>{{ control.insumo.get_categoria_display }}</td>
-              <td>{% if control.insumo.area_comun %}{{ control.insumo.area_comun.nombre }}{% else %}General{% endif %}</td>
-              <td>{% if control.orden_mantenimiento %}{{ control.orden_mantenimiento.titulo }}{% else %}—{% endif %}</td>
-              <td class="num">{{ control.stock_inicial|floatformat:2 }}</td>
-              <td class="num">{{ control.cantidad_comprada|floatformat:2 }}</td>
-              <td class="num">{{ control.cantidad_consumida|floatformat:2 }}</td>
-              <td class="num">{{ control.stock_final|floatformat:2 }} {{ control.insumo.unidad_medida }}</td>
-              <td>{% if control.insumo.prorrateable_alicuota %}Sí{% else %}No{% endif %}</td>
-              <td>{{ control.comprobante|default:"—" }}</td>
-              <td class="num">${{ control.monto_gasto_variable|floatformat:2|intcomma }}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      {% else %}
-        <p class="vacio">No hay registros de insumos para {{ edificio.nombre }} en el período {{ periodo }}.</p>
-      {% endif %}
+    {% if insumos_detalle %}
+      <table>
+        <thead>
+          <tr>
+            <th>Insumo</th>
+            <th>Categoría</th>
+            <th>Área común</th>
+            <th>Orden mant.</th>
+            <th class="num">Stock inicial</th>
+            <th class="num">Comprado</th>
+            <th class="num">Consumido</th>
+            <th class="num">Stock final</th>
+            <th>Prorrateable</th>
+            <th>Comprobante</th>
+            <th class="num">Gasto variable</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for control in insumos_detalle %}
+          <tr>
+            <td>{{ control.insumo.nombre }}</td>
+            <td>{{ control.insumo.get_categoria_display }}</td>
+            <td>{% if control.insumo.area_comun %}{{ control.insumo.area_comun.nombre }}{% else %}General{% endif %}</td>
+            <td>{% if control.orden_mantenimiento %}{{ control.orden_mantenimiento.titulo }}{% else %}—{% endif %}</td>
+            <td class="num">{{ control.stock_inicial|floatformat:2 }}</td>
+            <td class="num">{{ control.cantidad_comprada|floatformat:2 }}</td>
+            <td class="num">{{ control.cantidad_consumida|floatformat:2 }}</td>
+            <td class="num">{{ control.stock_final|floatformat:2 }} {{ control.insumo.unidad_medida }}</td>
+            <td>{% if control.insumo.prorrateable_alicuota %}Sí{% else %}No{% endif %}</td>
+            <td>{{ control.comprobante|default:"—" }}</td>
+            <td class="num">${{ control.monto_gasto_variable|floatformat:2|intcomma }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="10">Total gasto variable en insumos</th>
+            <th class="num">${{ metricas.insumos.total_gasto_variable|floatformat:2|intcomma }}</th>
+          </tr>
+        </tfoot>
+      </table>
+    {% else %}
+      <p class="vacio">No hay registros de insumos para {{ edificio.nombre }} en el período {{ periodo }}.</p>
+    {% endif %}
+  </article>
+
+  <article id="egresos" class="hoja-detalle-egresos">
+    <h2 id="egresos-title">5. Egresos facturados y retenciones ({{ periodo }})</h2>
+
+    <dl class="kpis">
+      <div><dt>Ordinario (neto)</dt><dd>${{ metricas.egresos.total_ordinario|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Extraordinario (neto)</dt><dd>${{ metricas.egresos.total_extraordinario|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Fondo de reserva (neto)</dt><dd>${{ metricas.egresos.total_fondo_reserva|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Total retenciones</dt><dd>${{ metricas.egresos.total_retenciones|floatformat:2|intcomma }}</dd></div>
+    </dl>
+
+    {% if metricas.egresos.por_rubro %}
+      <h3>Resumen por rubro</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Rubro</th>
+            <th class="num">Comprobantes</th>
+            <th class="num">Total bruto</th>
+            <th class="num">Retenciones</th>
+            <th class="num">Neto</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for fila in metricas.egresos.por_rubro %}
+          <tr>
+            <td>{{ fila.rubro }}</td>
+            <td class="num">{{ fila.cantidad }}</td>
+            <td class="num">${{ fila.bruto|floatformat:2|intcomma }}</td>
+            <td class="num">${{ fila.retenciones|floatformat:2|intcomma }}</td>
+            <td class="num">${{ fila.neto|floatformat:2|intcomma }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Total egresos válidos</th>
+            <th class="num">{{ metricas.egresos.total_comprobantes }}</th>
+            <th class="num">${{ metricas.egresos.total_bruto|floatformat:2|intcomma }}</th>
+            <th class="num">${{ metricas.egresos.total_retenciones|floatformat:2|intcomma }}</th>
+            <th class="num">${{ metricas.egresos.total_neto|floatformat:2|intcomma }}</th>
+          </tr>
+        </tfoot>
+      </table>
+    {% endif %}
+
+    {% if egresos_detalle %}
+      <h3>Detalle de comprobantes registrados</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Comprobante</th>
+            <th>Proveedor</th>
+            <th>Rubro</th>
+            <th>Concepto</th>
+            <th>Estado</th>
+            <th class="num">Total</th>
+            <th class="num">Retenc.</th>
+            <th class="num">Neto</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for egreso in egresos_detalle %}
+          <tr{% if egreso.estado == "anulado" %} class="anulado"{% endif %}>
+            <td>{{ egreso.fecha_emision|date:"d/m/Y" }}</td>
+            <td><strong>{{ egreso.numero_comprobante }}</strong><br><small>{{ egreso.get_tipo_comprobante_display }}</small></td>
+            <td>{{ egreso.proveedor_nombre }}{% if egreso.proveedor_identificacion %}<br><small>{{ egreso.proveedor_identificacion }}</small>{% endif %}</td>
+            <td>{{ egreso.get_rubro_display }}</td>
+            <td>{{ egreso.concepto }}</td>
+            <td>{{ egreso.get_estado_display }}</td>
+            <td class="num">${{ egreso.total_comprobante|floatformat:2|intcomma }}</td>
+            <td class="num">${{ egreso.total_retenciones|floatformat:2|intcomma }}</td>
+            <td class="num">${{ egreso.valor_neto_a_pagar|floatformat:2|intcomma }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="vacio">No hay egresos facturados para {{ edificio.nombre }} en el período {{ periodo }}.</p>
+    {% endif %}
   </article>
 
   <article id="mantenimientos">
-    <h2 id="mantenimientos-title">5. Órdenes de mantenimiento del período</h2>
-      {% if mantenimientos_detalle %}
-        <table>
-          <thead><tr><th>Orden</th><th>Rubro</th><th>Tipo</th><th>Estado</th><th>Área común</th><th>Fecha programada</th><th>Fecha cierre</th><th class="num">Costo estimado</th><th class="num">Costo real</th></tr></thead>
-          <tbody>
-          {% for orden in mantenimientos_detalle %}
-            <tr>
-              <td>{{ orden.titulo }}</td>
-              <td>{{ orden.get_rubro_display }}</td>
-              <td>{{ orden.get_tipo_display }}</td>
-              <td>{{ orden.get_estado_display }}</td>
-              <td>{% if orden.area_comun %}{{ orden.area_comun.nombre }}{% else %}General{% endif %}</td>
-              <td>{{ orden.fecha_programada|date:"d/m/Y" }}</td>
-              <td>{% if orden.fecha_cierre %}{{ orden.fecha_cierre|date:"d/m/Y" }}{% else %}—{% endif %}</td>
-              <td class="num">${{ orden.costo_estimado|floatformat:2|intcomma }}</td>
-              <td class="num">{% if orden.costo_real is not None %}${{ orden.costo_real|floatformat:2|intcomma }}{% else %}—{% endif %}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      {% else %}
-        <p class="vacio">No hay registros de mantenimiento para {{ edificio.nombre }} en el período {{ periodo }}.</p>
-      {% endif %}
+    <h2 id="mantenimientos-title">6. Órdenes de mantenimiento del período</h2>
+    {% if mantenimientos_detalle %}
+      <table>
+        <thead>
+          <tr>
+            <th>Orden</th>
+            <th>Rubro</th>
+            <th>Tipo</th>
+            <th>Estado</th>
+            <th>Área común</th>
+            <th>Fecha programada</th>
+            <th>Fecha cierre</th>
+            <th class="num">Costo estimado</th>
+            <th class="num">Costo real</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for orden in mantenimientos_detalle %}
+          <tr>
+            <td>{{ orden.titulo }}</td>
+            <td>{{ orden.get_rubro_display }}</td>
+            <td>{{ orden.get_tipo_display }}</td>
+            <td>{{ orden.get_estado_display }}</td>
+            <td>{% if orden.area_comun %}{{ orden.area_comun.nombre }}{% else %}General{% endif %}</td>
+            <td>{{ orden.fecha_programada|date:"d/m/Y" }}</td>
+            <td>{% if orden.fecha_cierre %}{{ orden.fecha_cierre|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+            <td class="num">${{ orden.costo_estimado|floatformat:2|intcomma }}</td>
+            <td class="num">{% if orden.costo_real is not None %}${{ orden.costo_real|floatformat:2|intcomma }}{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="vacio">No hay registros de mantenimiento para {{ edificio.nombre }} en el período {{ periodo }}.</p>
+    {% endif %}
   </article>
 
   <article id="analitica">
-    <h2 id="analitica-title">6. Analítica y gráficos del período</h2>
+    <h2 id="analitica-title">7. Analítica y gráficos del período</h2>
     <h3>Indicadores analíticos</h3>
     <dl class="kpis">
-          <div><dt>Tasa de recaudación</dt><dd>{% if metricas.analitica.tasa_recaudacion_pct is not None %}{{ metricas.analitica.tasa_recaudacion_pct }}%{% else %}—{% endif %}</dd></div>
-          <div><dt>Cobertura de egresos con lo recaudado</dt><dd>{% if metricas.analitica.cobertura_egresos_pct is not None %}{{ metricas.analitica.cobertura_egresos_pct }}%{% else %}—{% endif %}</dd></div>
-          <div><dt>Desvío de mantenimiento (real vs. estimado)</dt><dd>{% if metricas.analitica.desvio_mant_pct is not None %}{{ metricas.analitica.desvio_mant_pct }}%{% else %}—{% endif %}</dd></div>
-          <div><dt>Proporción prorrateable del gasto variable</dt><dd>{% if metricas.analitica.pct_prorrateable is not None %}{{ metricas.analitica.pct_prorrateable }}%{% else %}—{% endif %}</dd></div>
-          <div><dt>Mediana de cargo por unidad</dt><dd>${{ metricas.analitica.mediana_cargo|floatformat:2|intcomma }}</dd></div>
-          <div><dt>P90 de cargo por unidad</dt><dd>${{ metricas.analitica.p90_cargo|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Gasto variable promedio por ítem</dt><dd>${{ metricas.analitica.promedio_insumo|floatformat:2|intcomma }}</dd></div>
-          <div><dt>Ejecución presupuesto anual</dt><dd>{% if metricas.presupuesto.existe %}{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%{% else %}—{% endif %}</dd></div>
-        </dl>
-      {% if graficos.finanzas %}
-        <figure><h3>Balance financiero y egresos</h3><img src="{{ graficos.finanzas }}" alt="Gráfico de balance financiero y egresos del mes"></figure>
-      {% endif %}
-      {% if graficos.operativo %}
-        <figure><h3>Costos operativos y limpiezas</h3><img src="{{ graficos.operativo }}" alt="Gráfico de costos operativos y estado de limpiezas"></figure>
-      {% endif %}
-      {% if graficos.distribucion_cargos %}
-        <figure><h3>Distribución de cargos por unidad</h3><img src="{{ graficos.distribucion_cargos }}" alt="Histograma y densidad de cargos por unidad"></figure>
-      {% endif %}
+      <div><dt>Tasa de recaudación</dt><dd>{% if metricas.analitica.tasa_recaudacion_pct is not None %}{{ metricas.analitica.tasa_recaudacion_pct }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>Cobertura de egresos con lo recaudado</dt><dd>{% if metricas.analitica.cobertura_egresos_pct is not None %}{{ metricas.analitica.cobertura_egresos_pct }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>Desvío de mantenimiento (real vs. estimado)</dt><dd>{% if metricas.analitica.desvio_mant_pct is not None %}{{ metricas.analitica.desvio_mant_pct }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>Proporción prorrateable del gasto variable</dt><dd>{% if metricas.analitica.pct_prorrateable is not None %}{{ metricas.analitica.pct_prorrateable }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>Mediana de cargo por unidad</dt><dd>${{ metricas.analitica.mediana_cargo|floatformat:2|intcomma }}</dd></div>
+      <div><dt>P90 de cargo por unidad</dt><dd>${{ metricas.analitica.p90_cargo|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Gasto variable promedio por ítem</dt><dd>${{ metricas.analitica.promedio_insumo|floatformat:2|intcomma }}</dd></div>
+      <div><dt>Ejecución presupuesto anual</dt><dd>{% if metricas.presupuesto.existe %}{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%{% else %}—{% endif %}</dd></div>
+    </dl>
+    {% if graficos.finanzas %}
+      <figure><h3>Balance financiero y egresos</h3><img src="{{ graficos.finanzas }}" alt="Gráfico de balance financiero y egresos del mes"></figure>
+    {% endif %}
+    {% if graficos.operativo %}
+      <figure><h3>Costos operativos y limpiezas</h3><img src="{{ graficos.operativo }}" alt="Gráfico de costos operativos y estado de limpiezas"></figure>
+    {% endif %}
+    {% if graficos.distribucion_cargos %}
+      <figure><h3>Distribución de cargos por unidad</h3><img src="{{ graficos.distribucion_cargos }}" alt="Histograma y densidad de cargos por unidad"></figure>
+    {% endif %}
   </article>
 
   <article id="verificacion">
-    <h2 id="verificacion-title">7. Código QR y trazabilidad</h2>
+    <h2 id="verificacion-title">8. Código QR y trazabilidad</h2>
     <div class="verificacion">
       {% if qr_url %}
         <img src="{{ qr_url }}" alt="Código QR de verificación del reporte mensual">
       {% endif %}
-      <p>Edificio <strong>{{ edificio.nombre }}</strong> ({{ edificio.codigo }}) — Período <strong>{{ periodo }}</strong>. Morosidad consolidada: <strong>${{ metricas.total_morosidad|floatformat:2|intcomma }}</strong> en <strong>{{ metricas.total_meses_atrasados }}</strong> meses acumulados. Presupuesto {{ metricas.presupuesto.anio }}: <strong>${{ metricas.presupuesto.total_presupuesto_usd|floatformat:2|intcomma }}</strong> (<strong>{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%</strong> ejecutado).</p>
+      <p>Edificio <strong>{{ edificio.nombre }}</strong> ({{ edificio.codigo }}) — Período <strong>{{ periodo }}</strong>. Morosidad consolidada: <strong>${{ metricas.total_morosidad|floatformat:2|intcomma }}</strong> en <strong>{{ metricas.total_meses_atrasados }}</strong> meses acumulados. Egresos netos facturados: <strong>${{ metricas.egresos.total_neto|floatformat:2|intcomma }}</strong>. Presupuesto {{ metricas.presupuesto.anio }}: <strong>${{ metricas.presupuesto.total_presupuesto_usd|floatformat:2|intcomma }}</strong> (<strong>{{ metricas.presupuesto.pct_ejecutado|floatformat:1 }}%</strong> ejecutado).</p>
     </div>
   </article>
 
   <article id="detalle-expensas" class="hoja-detalle-expensas">
-    <h2 id="detalle-expensas-title">8. Detalle de pago de expensas ({{ periodo }})</h2>
+    <h2 id="detalle-expensas-title">9. Detalle de pago de expensas ({{ periodo }})</h2>
     <dl class="kpis">
       <div><dt>Unidades listadas</dt><dd>{{ resumen_detalle_expensas.total_unidades }}</dd></div>
       <div><dt>Saldo de deuda total</dt><dd>${{ resumen_detalle_expensas.total_deuda|floatformat:2|intcomma }}</dd></div>

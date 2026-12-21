@@ -123,28 +123,54 @@ class RegistroLimpiezaAdmin(ModelAdmin):
         return obj.observaciones if len(obj.observaciones) <= 60 else f"{obj.observaciones[:57]}..."
 
 
+from django.contrib import admin
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+
+from .models import OrdenMantenimiento
+
+
 @admin.register(OrdenMantenimiento)
 class OrdenMantenimientoAdmin(ModelAdmin):
     list_display = (
         "titulo",
         "edificio",
         "area_comun",
+        "rubro",
         "tipo",
         "estado",
+        "proforma_badge",
         "fecha_programada",
         "fecha_cierre",
         "costo_estimado",
         "costo_real",
     )
-    list_filter = ("tipo", "estado", "fecha_programada", "edificio")
-    search_fields = ("titulo", "descripcion", "edificio__nombre", "area_comun__nombre")
+    list_filter = (
+        "tipo",
+        "estado",
+        "rubro",
+        "proforma_aprobada",
+        "fecha_programada",
+        "edificio",
+    )
+    search_fields = (
+        "titulo",
+        "descripcion",
+        "edificio__nombre",
+        "edificio__codigo",
+        "area_comun__nombre",
+    )
     autocomplete_fields = ("edificio", "area_comun")
     date_hierarchy = "fecha_programada"
     list_editable = ("estado", "costo_real")
+    readonly_fields = ("enlaces_proformas",)
+
     fieldsets = (
         (
             _("Ubicación y clasificación"),
-            {"fields": ("edificio", "area_comun", "tipo", "estado","rubro")},
+            {"fields": ("edificio", "area_comun", "tipo", "estado", "rubro")},
         ),
         (
             _("Detalle de la orden"),
@@ -161,7 +187,70 @@ class OrdenMantenimientoAdmin(ModelAdmin):
                 )
             },
         ),
+        (
+            _("Proformas y aprobación"),
+            {
+                "fields": (
+                    "proforma_aprobada",
+                    ("proforma_1", "proforma_2", "proforma_3"),
+                    "enlaces_proformas",
+                )
+            },
+        ),
     )
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("edificio", "area_comun")
+        )
+
+    @display(description=_("Proforma"), label=True)
+    def proforma_badge(self, obj):
+        if obj.proforma_aprobada == OrdenMantenimiento.ProformaAprobada.NINGUNA:
+            return _("Pendiente")
+        return obj.get_proforma_aprobada_display()
+
+    @admin.display(description=_("Archivos cargados"))
+    def enlaces_proformas(self, obj):
+        if not obj or not obj.pk:
+            return _("Guarda la orden primero para ver los archivos.")
+
+        enlaces = []
+        for idx, (label, field) in enumerate(
+            (
+                ("Proforma 1", obj.proforma_1),
+                ("Proforma 2", obj.proforma_2),
+                ("Proforma 3", obj.proforma_3),
+            ),
+            start=1,
+        ):
+            if field:
+                es_aprobada = (
+                    obj.proforma_aprobada
+                    == getattr(
+                        OrdenMantenimiento.ProformaAprobada, f"PROFORMA_{idx}"
+                    )
+                )
+                badge = " (Aprobada)" if es_aprobada else ""
+                enlaces.append(
+                    format_html(
+                        '<a href="{}" target="_blank" rel="noopener" '
+                        'class="text-primary-600 underline">{}</a>{}',
+                        field.url,
+                        label,
+                        badge,
+                    )
+                )
+
+        if not enlaces:
+            return _("Sin proformas adjuntas.")
+        return format_html(" · ",).join(enlaces) if False else format_html(
+            "{}",
+            format_html(" | ".join(["{}"] * len(enlaces)), *enlaces),
+        )
+
 
 
 
@@ -1079,3 +1168,223 @@ class ComunicadoAdmin(ModelAdmin):
         js = ("js/comunicado_admin.js",)
 
 
+from decimal import Decimal
+from django.contrib import admin, messages
+from django.utils import timezone
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+
+from .models import EgresoEdificio
+
+
+@admin.register(EgresoEdificio)
+class EgresoEdificioAdmin(ModelAdmin):
+    list_display = (
+        "numero_comprobante",
+        "proveedor_nombre",
+        "edificio",
+        "rubro_badge",
+        "categoria",
+        "fecha_emision",
+        "periodo_fmt",
+        "total_comprobante_fmt",
+        "retenciones_fmt",
+        "valor_neto_fmt",
+        "estado_badge",
+        "enlace_comprobante",
+    )
+    list_filter = (
+        "estado",
+        "categoria",
+        "rubro",
+        "tipo_comprobante",
+        "metodo_pago",
+        "periodo_anio",
+        "periodo_mes",
+        "edificio",
+    )
+    search_fields = (
+        "numero_comprobante",
+        "clave_acceso_sri",
+        "proveedor_nombre",
+        "proveedor_identificacion",
+        "concepto",
+        "referencia_pago",
+        "edificio__nombre",
+        "edificio__codigo",
+    )
+    autocomplete_fields = ("edificio", "orden_mantenimiento", "area_comun")
+    date_hierarchy = "fecha_emision"
+    readonly_fields = (
+        "subtotal_total_fmt",
+        "retenciones_fmt",
+        "valor_neto_fmt",
+        "enlace_comprobante_form",
+        "creado_en",
+        "actualizado_en",
+    )
+    actions = ("marcar_como_pagado", "marcar_como_anulado")
+
+    fieldsets = (
+        (
+            _("Clasificación y ubicación"),
+            {
+                "fields": (
+                    ("edificio", "categoria"),
+                    ("rubro", "area_comun"),
+                    "orden_mantenimiento",
+                )
+            },
+        ),
+        (
+            _("Proveedor y comprobante"),
+            {
+                "fields": (
+                    ("proveedor_nombre", "proveedor_identificacion"),
+                    ("tipo_comprobante", "numero_comprobante"),
+                    "clave_acceso_sri",
+                    "concepto",
+                    "observaciones",
+                )
+            },
+        ),
+        (
+            _("Fechas y período contable"),
+            {
+                "fields": (
+                    ("fecha_emision", "fecha_vencimiento", "fecha_pago"),
+                    ("periodo_anio", "periodo_mes"),
+                )
+            },
+        ),
+        (
+            _("Montos, IVA y retenciones"),
+            {
+                "fields": (
+                    ("subtotal_gravado", "subtotal_cero", "iva_monto"),
+                    ("retencion_fuente", "retencion_iva"),
+                    (
+                        "subtotal_total_fmt",
+                        "retenciones_fmt",
+                        "total_comprobante",
+                        "valor_neto_fmt",
+                    ),
+                )
+            },
+        ),
+        (
+            _("Tesorería y soporte"),
+            {
+                "fields": (
+                    ("estado", "metodo_pago", "referencia_pago"),
+                    "archivo_comprobante",
+                    "enlace_comprobante_form",
+                )
+            },
+        ),
+        (
+            _("Auditoría"),
+            {
+                "classes": ("collapse",),
+                "fields": ("creado_en", "actualizado_en"),
+            },
+        ),
+    )
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("edificio", "area_comun", "orden_mantenimiento")
+        )
+
+    @display(description=_("Rubro"), label=True)
+    def rubro_badge(self, obj):
+        return obj.get_rubro_display()
+
+    @admin.display(description=_("Período"))
+    def periodo_fmt(self, obj):
+        if not obj or not obj.periodo_anio or not obj.periodo_mes:
+            return "—"
+        return f"{obj.periodo_anio}-{obj.periodo_mes:02d}"
+
+    @admin.display(description=_("Subtotal"))
+    def subtotal_total_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return f"${obj.subtotal_total:,.2f}"
+
+    @admin.display(description=_("Total Factura"))
+    def total_comprobante_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return f"${(obj.total_comprobante or Decimal('0.00')):,.2f}"
+
+    @admin.display(description=_("Retenciones"))
+    def retenciones_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return f"${obj.total_retenciones:,.2f}"
+
+    @admin.display(description=_("Neto a Pagar"))
+    def valor_neto_fmt(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        monto = f"${obj.valor_neto_a_pagar:,.2f}"
+        return format_html("<strong>{}</strong>", monto)
+
+    @display(description=_("Estado"), label=True)
+    def estado_badge(self, obj):
+        return obj.get_estado_display()
+
+    @admin.display(description=_("Soporte"))
+    def enlace_comprobante(self, obj):
+        if not obj.archivo_comprobante:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="text-primary-600 underline text-xs font-medium">Ver archivo</a>',
+            obj.archivo_comprobante.url,
+        )
+
+    @admin.display(description=_("Archivo adjunto"))
+    def enlace_comprobante_form(self, obj):
+        if not obj or not obj.pk:
+            return _("Guarda el egreso primero para visualizar el archivo.")
+        if not obj.archivo_comprobante:
+            return _("Sin archivo adjunto.")
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="inline-flex items-center gap-1 rounded-md border border-base-300 '
+            'bg-base-50 px-3 py-1.5 text-xs font-medium text-primary-600 '
+            'hover:bg-primary-50 dark:border-base-700 dark:bg-base-900 dark:text-primary-400">'
+            "Abrir comprobante</a>",
+            obj.archivo_comprobante.url,
+        )
+
+    @admin.action(description=_("Marcar egresos seleccionados como pagados"))
+    def marcar_como_pagado(self, request, queryset):
+        hoy = timezone.localdate()
+        actualizados = 0
+        for egreso in queryset.exclude(estado=EgresoEdificio.EstadoPago.ANULADO):
+            egreso.estado = EgresoEdificio.EstadoPago.PAGADO
+            if not egreso.fecha_pago:
+                egreso.fecha_pago = hoy
+            egreso.save()
+            actualizados += 1
+        self.message_user(
+            request,
+            _(f"Se marcaron {actualizados} egreso(s) como pagados."),
+            level=messages.SUCCESS,
+        )
+
+    @admin.action(description=_("Marcar egresos seleccionados como anulados"))
+    def marcar_como_anulado(self, request, queryset):
+        actualizados = queryset.update(estado=EgresoEdificio.EstadoPago.ANULADO)
+        self.message_user(
+            request,
+            _(f"Se anularon {actualizados} egreso(s)."),
+            level=messages.WARNING,
+        )

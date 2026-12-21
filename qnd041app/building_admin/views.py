@@ -269,6 +269,21 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 
+
+from .models import (
+    AreaComun,
+    CargoAlicuota,
+    ControlInsumoMensual,
+    Edificio,
+    EgresoEdificio,
+    OrdenMantenimiento,
+    PresupuestoEdificio,
+    RegistroLimpieza,
+    RenglonPresupuestoEdificio,
+    Unidad,
+)
+
+
 from .models import (
     CargoAlicuota,
     ControlInsumoMensual,
@@ -328,7 +343,7 @@ def _resolver_convenio(unidad: Unidad, cargo: CargoAlicuota | None, convenios_po
 def pdf_reporte_mensual_edificio(request, pk, periodo):
     """
     Genera un reporte PDF con métricas, analítica, gráficos, morosidad,
-    ejecución presupuestaria anual y hoja de detalle de pago de expensas.
+    ejecución presupuestaria anual, detalle de egresos y hoja de pago de expensas.
     """
     edificio = get_object_or_404(Edificio, pk=pk)
     anio, mes = _parsear_periodo(periodo)
@@ -399,6 +414,100 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "total_gasto_variable": _redondear_usd(agg_insumos["total_gasto_variable"]),
         "total_prorrateable": _redondear_usd(agg_insumos["total_prorrateable"]),
         "bajo_stock": agg_insumos["bajo_stock_count"] or 0,
+    }
+
+    # 3b. Egresos facturados del período (excluyendo anulados en totales operativos)
+    egresos_qs = (
+        EgresoEdificio.objects.select_related("area_comun", "orden_mantenimiento")
+        .filter(
+            edificio=edificio,
+            periodo_anio=anio,
+            periodo_mes=mes,
+        )
+        .order_by("-fecha_emision", "-id")
+    )
+    egresos_validos_qs = egresos_qs.exclude(estado=EgresoEdificio.EstadoPago.ANULADO)
+
+    retenciones_expr = ExpressionWrapper(
+        F("retencion_fuente") + F("retencion_iva"),
+        output_field=DecimalField(max_digits=14, decimal_places=2),
+    )
+    neto_expr = Greatest(
+        ExpressionWrapper(
+            F("total_comprobante") - F("retencion_fuente") - F("retencion_iva"),
+            output_field=DecimalField(max_digits=14, decimal_places=2),
+        ),
+        Value(CERO, output_field=DecimalField(max_digits=14, decimal_places=2)),
+    )
+
+    agg_egresos = egresos_validos_qs.aggregate(
+        total_comprobantes=Count("id"),
+        pagados_count=Count(
+            "id", filter=Q(estado=EgresoEdificio.EstadoPago.PAGADO)
+        ),
+        pendientes_count=Count(
+            "id", filter=Q(estado=EgresoEdificio.EstadoPago.PENDIENTE)
+        ),
+        subtotal_gravado=Sum("subtotal_gravado"),
+        subtotal_cero=Sum("subtotal_cero"),
+        iva_total=Sum("iva_monto"),
+        total_bruto=Sum("total_comprobante"),
+        total_retenciones=Sum(retenciones_expr),
+        total_neto=Sum(neto_expr),
+        total_ordinario=Sum(
+            neto_expr,
+            filter=Q(categoria=EgresoEdificio.CategoriaEgreso.ORDINARIO),
+        ),
+        total_extraordinario=Sum(
+            neto_expr,
+            filter=Q(categoria=EgresoEdificio.CategoriaEgreso.EXTRAORDINARIO),
+        ),
+        total_fondo_reserva=Sum(
+            neto_expr,
+            filter=Q(categoria=EgresoEdificio.CategoriaEgreso.FONDO_RESERVA),
+        ),
+    )
+
+    etiquetas_rubro = dict(EgresoEdificio.RubroEgreso.choices)
+    egresos_por_rubro_rows = (
+        egresos_validos_qs.values("rubro")
+        .annotate(
+            cantidad=Count("id"),
+            bruto=Sum("total_comprobante"),
+            retenciones=Sum(retenciones_expr),
+            neto=Sum(neto_expr),
+        )
+        .order_by("-neto", "rubro")
+    )
+    egresos_por_rubro = [
+        {
+            "codigo": row["rubro"],
+            "rubro": etiquetas_rubro.get(row["rubro"], row["rubro"]),
+            "cantidad": row["cantidad"] or 0,
+            "bruto": _redondear_usd(row["bruto"]),
+            "retenciones": _redondear_usd(row["retenciones"]),
+            "neto": _redondear_usd(row["neto"]),
+        }
+        for row in egresos_por_rubro_rows
+    ]
+
+    resumen_egresos = {
+        "total_comprobantes": agg_egresos["total_comprobantes"] or 0,
+        "anulados": egresos_qs.filter(
+            estado=EgresoEdificio.EstadoPago.ANULADO
+        ).count(),
+        "pagados": agg_egresos["pagados_count"] or 0,
+        "pendientes": agg_egresos["pendientes_count"] or 0,
+        "subtotal_gravado": _redondear_usd(agg_egresos["subtotal_gravado"]),
+        "subtotal_cero": _redondear_usd(agg_egresos["subtotal_cero"]),
+        "iva_total": _redondear_usd(agg_egresos["iva_total"]),
+        "total_bruto": _redondear_usd(agg_egresos["total_bruto"]),
+        "total_retenciones": _redondear_usd(agg_egresos["total_retenciones"]),
+        "total_neto": _redondear_usd(agg_egresos["total_neto"]),
+        "total_ordinario": _redondear_usd(agg_egresos["total_ordinario"]),
+        "total_extraordinario": _redondear_usd(agg_egresos["total_extraordinario"]),
+        "total_fondo_reserva": _redondear_usd(agg_egresos["total_fondo_reserva"]),
+        "por_rubro": egresos_por_rubro,
     }
 
     # 4. Cargos, recaudación y morosidad por unidad del edificio en el período
@@ -565,7 +674,16 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     ).aggregate(total=Sum("monto_gasto_variable"))
     insumos_ejecutado_anio = _redondear_usd(agg_insumos_anio["total"])
 
-    ejecutado_anio = _redondear_usd(mant_ejecutado_anio + insumos_ejecutado_anio)
+    agg_egresos_anio = (
+        EgresoEdificio.objects.filter(edificio=edificio, periodo_anio=anio)
+        .exclude(estado=EgresoEdificio.EstadoPago.ANULADO)
+        .aggregate(total=Sum(neto_expr))
+    )
+    egresos_ejecutado_anio = _redondear_usd(agg_egresos_anio["total"])
+
+    ejecutado_anio = _redondear_usd(
+        mant_ejecutado_anio + insumos_ejecutado_anio + egresos_ejecutado_anio
+    )
 
     if presupuesto:
         renglones_lista = list(presupuesto.renglones.all())
@@ -646,6 +764,7 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "total_presupuesto_usd": total_presupuesto_anio,
         "mantenimientos_ejecutado_anio": mant_ejecutado_anio,
         "insumos_ejecutado_anio": insumos_ejecutado_anio,
+        "egresos_ejecutado_anio": egresos_ejecutado_anio,
         "total_ejecutado_anio": ejecutado_anio,
         "saldo_disponible_anio": saldo_presupuesto_anio,
         "pct_ejecutado": pct_presupuesto_ejecutado,
@@ -654,7 +773,9 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     }
 
     total_egresos_mes = _redondear_usd(
-        resumen_mantenimientos["costo_real"] + resumen_insumos["total_gasto_variable"]
+        resumen_mantenimientos["costo_real"]
+        + resumen_insumos["total_gasto_variable"]
+        + resumen_egresos["total_neto"]
     )
 
     analitica, graficos = _construir_graficos_y_analitica(
@@ -674,6 +795,7 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         "limpiezas": resumen_limpiezas,
         "mantenimientos": resumen_mantenimientos,
         "insumos": resumen_insumos,
+        "egresos": resumen_egresos,
         "cargos": resumen_cargos,
         "presupuesto": resumen_presupuesto,
         "total_morosidad": total_morosidad,
@@ -697,6 +819,7 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
         f"Ppto {anio}: {total_presupuesto_anio} ({pct_presupuesto_ejecutado}% ej.) | "
         f"Morosidad: {total_morosidad} ({total_meses_atrasados} m) | "
         f"Insumos/Var: {resumen_insumos['total_gasto_variable']} | "
+        f"Egresos Neto: {resumen_egresos['total_neto']} | "
         f"Mant. Real: {resumen_mantenimientos['costo_real']} | "
         f"Recaudado: {resumen_cargos['total_pagado']}"
     )
@@ -717,6 +840,7 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
             "metricas": metricas,
             "graficos": graficos,
             "insumos_detalle": insumos_qs,
+            "egresos_detalle": egresos_qs,
             "mantenimientos_detalle": mantenimientos_qs,
             "detalle_expensas": detalle_expensas,
             "resumen_detalle_expensas": resumen_detalle_expensas,
@@ -739,7 +863,6 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     )
 
     return response
-
 
 
 
