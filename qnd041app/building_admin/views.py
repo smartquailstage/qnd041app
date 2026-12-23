@@ -1519,7 +1519,6 @@ def pdf_comunicado(request, pk):
             "propietario": propietario,
             "telefono_e164": telefono_e164,
             "qr_url": qr_url,
-            "logo_url": _logo_data_uri(),
         },
         request=request,
     )
