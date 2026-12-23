@@ -94,6 +94,7 @@ class AreaComunAdmin(ModelAdmin):
     search_fields = ("nombre", "edificio__nombre", "edificio__codigo")
     autocomplete_fields = ("edificio",)
 
+from .limpieza_mensual import pdf_limpiezas_mes
 
 @admin.register(RegistroLimpieza)
 class RegistroLimpiezaAdmin(ModelAdmin):
@@ -115,6 +116,7 @@ class RegistroLimpiezaAdmin(ModelAdmin):
     autocomplete_fields = ("area_comun",)
     date_hierarchy = "fecha_ejecucion"
     list_editable = ("estado",)
+    actions = [pdf_limpiezas_mes]
 
     @admin.display(description=_("Observaciones"))
     def observaciones_cortas(self, obj):

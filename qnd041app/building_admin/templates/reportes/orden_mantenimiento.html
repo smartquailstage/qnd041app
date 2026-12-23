@@ -34,6 +34,9 @@
     <tr><th>Rubro</th><td>{{ orden.get_rubro_display }}</td></tr>
     <tr><th>Tipo</th><td>{{ orden.get_tipo_display }}</td></tr>
     <tr><th>Estado</th><td>{{ orden.get_estado_display }}</td></tr>
+    <tr><th>descripción/th><td>{{ orden.descripcion }}</td></tr>
+
+   
     <tr><th>Fecha programada</th><td>{{ orden.fecha_programada|date:"d/m/Y" }}</td></tr>
     <tr><th>Fecha de cierre</th><td>{{ orden.fecha_cierre|date:"d/m/Y"|default:"—" }}</td></tr>
     <tr><th>Costo estimado</th><td>${{ orden.costo_estimado|floatformat:2|intcomma }}</td></tr>

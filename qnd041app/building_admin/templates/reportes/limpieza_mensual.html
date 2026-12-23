@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Limpiezas {{ periodo }}</title>
+<style>
+  @page { size: A4 landscape; margin: 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; } }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #24272d; }
+  header { border-bottom: 3px solid #173a5e; padding-bottom: 8px; }
+  header img { max-height: 52px; }
+  h1 { font-size: 17pt; color: #173a5e; margin: 12px 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 7px; border-bottom: 1px solid #d5dce4; }
+  thead th { background: #173a5e; color: #fff; }
+  tr { break-inside: avoid; }
+</style>
+</head>
+<body>
+  <header>{% if logo_url %}<img src="{{ logo_url }}" alt="HomeDetail">{% endif %}</header>
+
+  <h1>Limpieza de áreas comunes</h1>
+  <p>{{ edificio.nombre }} ({{ edificio.codigo }}), período {{ periodo }}</p>
+  <p>Total: <strong>{{ resumen.total }}</strong>. Completadas: {{ resumen.completadas }}.
+     Observadas: {{ resumen.observadas }}. Programadas: {{ resumen.programadas }}.</p>
+
+  <table>
+    <thead>
+      <tr><th>Fecha</th><th>Área común</th><th>Responsable</th><th>Estado</th><th>Observaciones</th></tr>
+    </thead>
+    <tbody>
+    {% for r in registros %}
+      <tr>
+        <td>{{ r.fecha_ejecucion|date:"d/m/Y" }}</td>
+        <td>{{ r.area_comun.nombre }}</td>
+        <td>{{ r.responsable }}</td>
+        <td>{{ r.get_estado_display }}</td>
+        <td>{{ r.observaciones|default:"—"|linebreaksbr }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>
