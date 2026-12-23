@@ -1449,6 +1449,14 @@ from django.template.loader import render_to_string
 
 from .models import Comunicado
 
+def _logo_data_uri():
+    """Devuelve el logo en base64 para incrustarlo en los PDF."""
+    ruta = finders.find("css/img/homedetail.png")
+    if not ruta:
+        return ""
+    with open(ruta, "rb") as f:
+        return f"data:image/png;base64,{base64.b64encode(f.read()).decode()}"
+
 
 @staff_member_required
 def pdf_comunicado(request, pk):
@@ -1519,6 +1527,7 @@ def pdf_comunicado(request, pk):
             "propietario": propietario,
             "telefono_e164": telefono_e164,
             "qr_url": qr_url,
+            "logo_url": _logo_data_uri(),
         },
         request=request,
     )
