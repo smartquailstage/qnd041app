@@ -1,0 +1,91 @@
+{% load widget_tweaks %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Nota de venta {{ orden.pk }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 16mm 34mm;
+    @bottom-center { content: element(pie); width: 100%; }
+  }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #24272d; }
+
+  header { display: table; width: 100%; padding-bottom: 12px; border-bottom: 3px solid #890505; }
+  header > div { display: table-cell; vertical-align: bottom; }
+  header img { max-height: 58px; max-width: 220px; }
+  .titulo { text-align: right; }
+  h1 { margin: 0 0 3px; font-size: 22pt; color: #890505; }
+  .titulo p { margin: 0; line-height: 1.5; color: #5b606a; }
+
+  h2 { margin: 22px 0 6px; font-size: 11.5pt; color: #890505; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid #e4e1e1; }
+  .datos th { width: 24%; font-weight: normal; color: #6b7079; }
+  .detalle { margin-top: 24px; }
+  .detalle thead th { background: #890505; color: #fff; border: 0; }
+  .detalle .num { text-align: right; width: 26%; }
+  .total td { font-size: 14pt; font-weight: bold; background: #f8efef; border-bottom: 2px solid #890505; }
+
+  footer { position: running(pie); width: 100%; padding-top: 8px; border-top: 2px solid #890505;
+           text-align: center; font-size: 8.5pt; line-height: 1.6; color: #5b606a; }
+  footer strong { font-size: 10pt; color: #890505; }
+</style>
+</head>
+<body>
+  <footer>
+    <strong>SMARTQUAIL S.A.S.</strong><br>
+    Tecnologías de información y comunicación nativas en la nube<br>
+    info@smartquail.io &nbsp;|&nbsp; Telf.: +593 96 352 1262
+  </footer>
+
+  <header>
+    <div><img src="{% static 'img/logoSQ_responsive.png' %}" alt="smartquail"></div>
+    <div class="titulo">
+      <h1>Nota de venta</h1>
+      <p>Referencia interna: {{ orden.pk|stringformat:"06d" }}<br>
+         Fecha de emisión: {{ orden.date_issued|date:"d/m/Y" }}</p>
+    </div>
+  </header>
+
+  <h2>Datos del cliente</h2>
+  <table class="datos">
+    <tr><th>Empresa</th><td>{{ orden.company_name }}</td></tr>
+    <tr><th>RUC</th><td>{{ orden.company_ruc }}</td></tr>
+    <tr><th>Usuario</th><td>{% if orden.user %}{{ orden.user.get_full_name|default:orden.user.get_username }}{% if orden.user.email %} ({{ orden.user.email }}){% endif %}{% else %}—{% endif %}</td></tr>
+  </table>
+
+  <h2>Datos de la orden</h2>
+  <table class="datos">
+    <tr><th>Tipo de servicio</th><td>{{ orden.get_service_type_display }}</td></tr>
+    <tr><th>Producto</th><td>{{ orden.productos|default:"—" }}</td></tr>
+    <tr><th>Proyecto</th><td>{{ orden.project|default:"—" }}</td></tr>
+    <tr><th>Fecha de emisión</th><td>{{ orden.date_issued|date:"d/m/Y" }}</td></tr>
+    <tr><th>Fecha de expiración</th><td>{{ orden.expiration_date|date:"d/m/Y" }}</td></tr>
+    {% if orden.second_expiration_date %}<tr><th>Segunda expiración</th><td>{{ orden.second_expiration_date|date:"d/m/Y" }}</td></tr>{% endif %}
+    <tr><th>Pago en bancos</th><td>{% if orden.pago_verificado %}Verificado{% else %}Pendiente de verificación{% endif %}</td></tr>
+    <tr><th>Número de factura</th><td>{{ orden.invoice_number|default:"Pendiente" }}</td></tr>
+    <tr><th>Archivo de factura</th><td>{% if orden.invoice_file %}Cargado{% else %}Pendiente{% endif %}</td></tr>
+    <tr><th>Creada</th><td>{{ orden.created_at|date:"d/m/Y H:i" }}</td></tr>
+    <tr><th>Actualizada</th><td>{{ orden.updated_at|date:"d/m/Y H:i" }}</td></tr>
+  </table>
+
+  <table class="detalle">
+    <thead><tr><th>Descripción</th><th class="num">Valor (USD)</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>{{ orden.get_service_type_display }}{% if orden.productos %}<br>{{ orden.productos }}{% endif %}</td>
+        <td class="num">${{ subtotal }}</td>
+      </tr>
+      <tr><td class="num">Subtotal</td><td class="num">${{ subtotal }}</td></tr>
+      <tr><td class="num">IVA ({{ orden.iva|floatformat:"-2" }}%)</td><td class="num">${{ iva_valor }}</td></tr>
+      <tr class="total"><td class="num">Total</td><td class="num">${{ total }}</td></tr>
+      {% if orden.hourly_cost %}<tr><td class="num">Costo por hora</td><td class="num">${{ orden.hourly_cost|floatformat:5 }}</td></tr>{% endif %}
+    </tbody>
+  </table>
+
+  <p><strong>Factura pendiente de entrega</strong></p>
+</body>
+</html>

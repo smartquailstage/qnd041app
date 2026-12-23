@@ -87,6 +87,7 @@ urlpatterns = [
     path('calculadora-vc/', views.evaluar_startup_view, name='calculadora_vc'),
     path('calculadora-vc/resultado/<int:pk>/', views.resultado_diagnostico_view, name='resultado_diagnostico'),
     path('calculadora-vc/historial/', HistorialDiagnosticosView.as_view(), name='historial_diagnosticos'),
+    path("ordenes/<int:pk>/comprobante/", views.pdf_comprobante_orden, name="comprobante_orden"),
 ]
 
 

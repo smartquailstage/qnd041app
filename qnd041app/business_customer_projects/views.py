@@ -1289,3 +1289,80 @@ def calcular_roadmap_escalabilidad(diag):
         })
 
     return roadmap_resultados
+
+
+
+
+
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+import weasyprint
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+
+from .models import PaymentOrder  # ajusta la ruta a tu app
+# Importa también _logo_data_uri desde donde la definiste
+
+# Desde esta fecha de emisión se usa factura en lugar de nota de venta
+FECHA_INICIO_FACTURAS = date(2027, 1, 1)
+
+
+@login_required
+def pdf_comprobante_orden(request, pk):
+    orden = get_object_or_404(
+        PaymentOrder.objects.select_related("user", "productos", "project"), pk=pk
+    )
+    if not (request.user.is_staff or orden.user_id == request.user.id):
+        raise PermissionDenied
+
+    # Enero en adelante: se entrega la factura autorizada que subiste
+    if orden.date_issued >= FECHA_INICIO_FACTURAS:
+        if not orden.invoice_file:
+            return HttpResponse(
+                "Esta orden todavía no tiene factura. Súbela en el campo "
+                "«Archivo de Factura».",
+                status=409,
+                content_type="text/plain; charset=utf-8",
+            )
+        nombre = orden.invoice_file.name.rsplit("/", 1)[-1]
+        return FileResponse(
+            orden.invoice_file.open("rb"), as_attachment=True, filename=nombre
+        )
+
+    # Hasta diciembre: nota de venta, con un total sin desglose de IVA
+    total = (orden.cost * (1 + orden.iva / Decimal("100"))).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+    centavos = Decimal("0.01")
+    subtotal = orden.cost.quantize(centavos, rounding=ROUND_HALF_UP)
+    iva_valor = (subtotal * orden.iva / Decimal("100")).quantize(
+        centavos, rounding=ROUND_HALF_UP
+    )
+
+    html = render_to_string(
+        "business/payment_note.html",
+        {
+            "orden": orden,
+            "subtotal": subtotal,
+            "iva_valor": iva_valor,
+            "total": subtotal + iva_valor,
+        },
+        request=request,
+    )
+    response = HttpResponse(content_type="application/pdf")
+    response["Content-Disposition"] = (
+        f'attachment; filename="NotaVenta_{orden.pk:06d}.pdf"'
+    )
+    weasyprint.HTML(
+        string=html, base_url=request.build_absolute_uri("/")
+    ).write_pdf(response)
+    return response
+
+
+# urls.py
+# path("ordenes/<int:pk>/comprobante/", pdf_comprobante_orden, name="comprobante_orden"),

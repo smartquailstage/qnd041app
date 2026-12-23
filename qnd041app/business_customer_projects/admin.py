@@ -372,8 +372,10 @@ class CloudResourceAdmin(ModelAdmin):
 from django.contrib import admin
 from unfold.admin import ModelAdmin
 from .models import PaymentOrder
-
-
+from .views import pdf_comprobante_orden
+from django.urls import path, reverse
+from django.utils.html import format_html
+        
 
 @admin.register(PaymentOrder)
 class PaymentOrderAdmin(ModelAdmin):
@@ -399,7 +401,9 @@ class PaymentOrderAdmin(ModelAdmin):
         'second_expiration_date',
         'pago_verificado',
         'invoice_number',
+        'descargar_pdf',
     ]
+
 
     list_filter = [
         'service_type',
@@ -466,6 +470,27 @@ class PaymentOrderAdmin(ModelAdmin):
     )
 
     unfold_fieldsets = True
+
+    def get_urls(self):
+        propias = [
+            path(
+                "<int:pk>/comprobante/",
+                self.admin_site.admin_view(pdf_comprobante_orden),
+                name="paymentorder_comprobante",
+            ),
+        ]
+        return propias + super().get_urls()
+
+    @admin.display(description="PDF")
+    def descargar_pdf(self, obj):
+        url = reverse(
+            f"{self.admin_site.name}:paymentorder_comprobante", args=[obj.pk]
+        )
+        return format_html(
+            '<a href="{}" class="text-primary-600 font-semibold">{}</a>',
+            url,
+            "Descargar",
+        )
 
 
 
