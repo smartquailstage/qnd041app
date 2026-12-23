@@ -1633,3 +1633,41 @@ def pdf_documento_normativo(request, pk):
         presentational_hints=True,
     )
     return response
+
+
+
+import weasyprint
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+
+from .models import OrdenMantenimiento
+# Usa la función _logo_data_uri que ya definiste en views.py
+
+def _logo_data_uri(archivo="css/img/homedetail.png"):
+    """Devuelve el logo en base64 para incrustarlo en los PDF."""
+    ruta = finders.find(archivo)
+    if not ruta:
+        return ""
+    with open(ruta, "rb") as f:
+        return f"data:image/png;base64,{base64.b64encode(f.read()).decode()}"
+
+@staff_member_required
+def pdf_orden_mantenimiento(request, pk):
+    orden = get_object_or_404(
+        OrdenMantenimiento.objects.select_related("edificio", "area_comun"), pk=pk
+    )
+    html = render_to_string(
+        "reportes/orden_mantenimiento.html",
+        {"orden": orden, "logo_url": _logo_data_uri("css/img/homedetail.png")},
+        request=request,
+    )
+    response = HttpResponse(content_type="application/pdf")
+    response["Content-Disposition"] = (
+        f'attachment; filename="Mantenimiento_{orden.edificio.codigo}_{orden.pk}.pdf"'
+    )
+    weasyprint.HTML(
+        string=html, base_url=request.build_absolute_uri("/")
+    ).write_pdf(response)
+    return response

@@ -124,12 +124,14 @@ class RegistroLimpiezaAdmin(ModelAdmin):
 
 
 from django.contrib import admin
-from django.utils.html import format_html
+from django.urls import path, reverse
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
 
 from .models import OrdenMantenimiento
+from .views import pdf_orden_mantenimiento  # ajusta si la vista está en otro archivo
 
 
 @admin.register(OrdenMantenimiento)
@@ -146,6 +148,7 @@ class OrdenMantenimientoAdmin(ModelAdmin):
         "fecha_cierre",
         "costo_estimado",
         "costo_real",
+        "descargar_pdf",
     )
     list_filter = (
         "tipo",
@@ -161,6 +164,9 @@ class OrdenMantenimientoAdmin(ModelAdmin):
         "edificio__nombre",
         "edificio__codigo",
         "area_comun__nombre",
+        "proforma_1_proveedor",
+        "proforma_2_proveedor",
+        "proforma_3_proveedor",
     )
     autocomplete_fields = ("edificio", "area_comun")
     date_hierarchy = "fecha_programada"
@@ -172,10 +178,7 @@ class OrdenMantenimientoAdmin(ModelAdmin):
             _("Ubicación y clasificación"),
             {"fields": ("edificio", "area_comun", "tipo", "estado", "rubro")},
         ),
-        (
-            _("Detalle de la orden"),
-            {"fields": ("titulo", "descripcion")},
-        ),
+        (_("Detalle de la orden"), {"fields": ("titulo", "descripcion")}),
         (
             _("Programación y costos"),
             {
@@ -191,8 +194,10 @@ class OrdenMantenimientoAdmin(ModelAdmin):
             _("Proformas y aprobación"),
             {
                 "fields": (
+                    ("proforma_1_proveedor", "proforma_1_valor", "proforma_1"),
+                    ("proforma_2_proveedor", "proforma_2_valor", "proforma_2"),
+                    ("proforma_3_proveedor", "proforma_3_valor", "proforma_3"),
                     "proforma_aprobada",
-                    ("proforma_1", "proforma_2", "proforma_3"),
                     "enlaces_proformas",
                 )
             },
@@ -200,17 +205,32 @@ class OrdenMantenimientoAdmin(ModelAdmin):
     )
 
     def get_queryset(self, request):
-        return (
-            super()
-            .get_queryset(request)
-            .select_related("edificio", "area_comun")
-        )
+        return super().get_queryset(request).select_related("edificio", "area_comun")
+
+    def get_urls(self):
+        propias = [
+            path(
+                "<int:pk>/pdf/",
+                self.admin_site.admin_view(pdf_orden_mantenimiento),
+                name="ordenmantenimiento_pdf",
+            ),
+        ]
+        return propias + super().get_urls()
 
     @display(description=_("Proforma"), label=True)
     def proforma_badge(self, obj):
-        if obj.proforma_aprobada == OrdenMantenimiento.ProformaAprobada.NINGUNA:
+        if not obj.esta_proforma_aprobada:
             return _("Pendiente")
         return obj.get_proforma_aprobada_display()
+
+    @admin.display(description=_("PDF"))
+    def descargar_pdf(self, obj):
+        url = reverse(f"{self.admin_site.name}:ordenmantenimiento_pdf", args=[obj.pk])
+        return format_html(
+            '<a href="{}" class="text-primary-600 font-semibold">{}</a>',
+            url,
+            _("Descargar"),
+        )
 
     @admin.display(description=_("Archivos cargados"))
     def enlaces_proformas(self, obj):
@@ -218,40 +238,21 @@ class OrdenMantenimientoAdmin(ModelAdmin):
             return _("Guarda la orden primero para ver los archivos.")
 
         enlaces = []
-        for idx, (label, field) in enumerate(
-            (
-                ("Proforma 1", obj.proforma_1),
-                ("Proforma 2", obj.proforma_2),
-                ("Proforma 3", obj.proforma_3),
-            ),
-            start=1,
-        ):
-            if field:
-                es_aprobada = (
-                    obj.proforma_aprobada
-                    == getattr(
-                        OrdenMantenimiento.ProformaAprobada, f"PROFORMA_{idx}"
-                    )
-                )
-                badge = " (Aprobada)" if es_aprobada else ""
-                enlaces.append(
-                    format_html(
-                        '<a href="{}" target="_blank" rel="noopener" '
-                        'class="text-primary-600 underline">{}</a>{}',
-                        field.url,
-                        label,
-                        badge,
-                    )
-                )
+        for n in (1, 2, 3):
+            archivo = getattr(obj, f"proforma_{n}")
+            if archivo:
+                marca = " (Aprobada)" if obj.proforma_aprobada == f"proforma_{n}" else ""
+                enlaces.append((archivo.url, f"Proforma {n}", marca))
 
         if not enlaces:
             return _("Sin proformas adjuntas.")
-        return format_html(" · ",).join(enlaces) if False else format_html(
-            "{}",
-            format_html(" | ".join(["{}"] * len(enlaces)), *enlaces),
+
+        return format_html_join(
+            " | ",
+            '<a href="{}" target="_blank" rel="noopener" '
+            'class="text-primary-600 underline">{}</a>{}',
+            enlaces,
         )
-
-
 
 
 

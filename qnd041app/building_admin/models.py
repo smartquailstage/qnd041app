@@ -936,6 +936,13 @@ class OrdenMantenimiento(models.Model):
         max_digits=12, decimal_places=2, null=True, blank=True
     )
 
+    proforma_1_proveedor = models.CharField("Proveedor proforma 1", max_length=180, blank=True)
+    proforma_1_valor = models.DecimalField("Valor proforma 1", max_digits=12, decimal_places=2, null=True, blank=True)
+    proforma_2_proveedor = models.CharField("Proveedor proforma 2", max_length=180, blank=True)
+    proforma_2_valor = models.DecimalField("Valor proforma 2", max_digits=12, decimal_places=2, null=True, blank=True)
+    proforma_3_proveedor = models.CharField("Proveedor proforma 3", max_length=180, blank=True)
+    proforma_3_valor = models.DecimalField("Valor proforma 3", max_digits=12, decimal_places=2, null=True, blank=True)
+
     # --- Proformas de mantenimiento ---
     proforma_1 = models.FileField(
         upload_to=_ruta_proforma_mantenimiento,
@@ -970,6 +977,21 @@ class OrdenMantenimiento(models.Model):
 
     def __str__(self):
         return f"[{self.get_rubro_display()}] {self.titulo}"
+
+    @property
+    def proformas(self):
+        lista = []
+        for n in (1, 2, 3):
+            proveedor = getattr(self, f"proforma_{n}_proveedor")
+            valor = getattr(self, f"proforma_{n}_valor")
+            if proveedor or valor is not None or getattr(self, f"proforma_{n}"):
+                lista.append({
+                    "numero": n,
+                    "proveedor": proveedor or "Sin proveedor",
+                    "valor": valor,
+                    "aprobada": self.proforma_aprobada == f"proforma_{n}",
+                })
+        return lista
 
     @property
     def esta_proforma_aprobada(self) -> bool:
