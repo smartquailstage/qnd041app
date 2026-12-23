@@ -831,6 +831,13 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
     img.save(buffer, format="PNG")
     qr_url = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
 
+        # Logo incrustado en base64
+    ruta_logo = finders.find("css/img/homedetail.png")
+    logo_url = ""
+    if ruta_logo:
+        with open(ruta_logo, "rb") as f:
+            logo_url = f"data:image/png;base64,{base64.b64encode(f.read()).decode()}"
+
     html = render_to_string(
         "reportes/resumen_mensual.html",
         {
@@ -845,7 +852,9 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
             "detalle_expensas": detalle_expensas,
             "resumen_detalle_expensas": resumen_detalle_expensas,
             "qr_url": qr_url,
+            "logo_url": logo_url,
         },
+        request=request,
     )
 
     response = HttpResponse(content_type="application/pdf")
@@ -855,15 +864,14 @@ def pdf_reporte_mensual_edificio(request, pk, periodo):
 
     weasyprint.HTML(
         string=html,
-        base_url=request.build_absolute_uri(),
+        base_url=request.build_absolute_uri("/"),
     ).write_pdf(
         response,
-        stylesheets=[weasyprint.CSS("building_admin/static/css/pdf2.css")],
+        stylesheets=[weasyprint.CSS(filename=finders.find("css/pdf2.css"))],
         presentational_hints=True,
     )
 
     return response
-
 
 
 @staff_member_required
@@ -1509,7 +1517,9 @@ def pdf_comunicado(request, pk):
             "propietario": propietario,
             "telefono_e164": telefono_e164,
             "qr_url": qr_url,
+            "logo_url": _logo_data_uri(),
         },
+        request=request,
     )
 
     sufijo = comunicado.periodo or comunicado.fecha_emision.strftime("%Y-%m-%d")
@@ -1520,10 +1530,10 @@ def pdf_comunicado(request, pk):
 
     weasyprint.HTML(
         string=html,
-        base_url=request.build_absolute_uri(),
+        base_url=request.build_absolute_uri("/"),
     ).write_pdf(
         response,
-        stylesheets=[weasyprint.CSS("building_admin/static/css/pdf2.css")],
+        stylesheets=[weasyprint.CSS(filename=finders.find("css/pdf2.css"))],
         presentational_hints=True,
     )
 

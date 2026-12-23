@@ -12,7 +12,9 @@
 <body>
 
   <article id="cover">
-    <div class="logo"><img src="{% static 'css/img/homedetail.png' %}" alt="HomeDetailCOSD.S.A.S"></div>
+    <div class="logo">
+      {% if logo_url %}<img src="{{ logo_url }}" alt="HomeDetail COSD S.A.S">{% endif %}
+    </div>
     <h2>Reporte mensual de operación y finanzas</h2>
     <p class="periodo">{{ edificio.nombre }} ({{ edificio.codigo }})<br>Período {{ periodo }}</p>
 
