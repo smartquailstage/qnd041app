@@ -6,6 +6,15 @@
   <meta charset="utf-8">
   <title>Comunicado #{{ comunicado.id }} — {{ edificio.nombre }}</title>
   <link href="{% static 'css/pdf2.css' %}" rel="stylesheet">
+  <style>
+    .cuerpo-comunicado,
+    .cuerpo-comunicado p {
+      text-align: justify;
+      line-height: 1;      /* interlineado simple */
+      font-size: 10pt;     /* 10 puntos */
+    }
+  </style>
+  
 </head>
 <body>
   <article class="comunicado-doc">
@@ -17,7 +26,7 @@
         {% if comunicado.tipo == "general" %}
           Comunicado general — Informe de recaudación y morosidad
         {% else %}
-          Comunicado particular — {{ comunicado.asunto }}
+          Comunicado particular
         {% endif %}
       </h2>
       <p>
