@@ -180,6 +180,13 @@ N8N_EDIT_WEBHOOK_URL = os.environ.get("N8N_EDIT_WEBHOOK_URL")
 
 N8N_CHATBOT_WEBHOOK_WHATSAPP = os.environ.get("N8N_CHATBOT_WEBHOOK_WHATSAPP")
 WHATSAPP_BUSINESS_API = os.environ.get("WHATSAPP_BUSINESS_API")
+
+
+
+#BUILDING ADMIN AGENT
+
+N8N_BUILDING_ADMIN = os.environ.get("N8N_BUILDING_ADMIN")
+
 # settings.py
 
 #DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'

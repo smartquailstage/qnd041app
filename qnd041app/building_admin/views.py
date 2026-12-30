@@ -1671,3 +1671,299 @@ def pdf_orden_mantenimiento(request, pk):
         string=html, base_url=request.build_absolute_uri("/")
     ).write_pdf(response)
     return response
+
+
+
+
+import json
+import re
+from datetime import datetime, time, timedelta
+from hmac import compare_digest
+
+import requests
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from ai_agent.models import AIAgent
+from .models import CargoAlicuota, Cita, RegistroLimpieza, Unidad
+
+
+def _normalizar_telefono_ec(raw: str) -> str:
+    num = re.sub(r"[\s()-]+", "", raw or "")
+    if num.startswith("+593"):
+        return num
+    if num.startswith("593"):
+        return f"+{num}"
+    if num.startswith("0"):
+        return f"+593{num[1:]}"
+    return num
+
+
+def _token_valido(request) -> bool:
+    esperado = getattr(settings, "N8N_INTERNAL_TOKEN", "")
+    recibido = request.headers.get("X-Internal-Token", "")
+    return bool(esperado and recibido and compare_digest(esperado, recibido))
+
+
+def _clasificar_intencion(texto: str) -> str:
+    t = texto.lower()
+    if any(k in t for k in ("cita", "agendar", "reunion", "reunión", "horario", "visita", "disponible")):
+        return "citas"
+    if any(k in t for k in ("limpieza", "mantenimiento", "ascensor", "garaje", "terraza", "jardin", "jardín", "area", "área")):
+        return "mantenimientos"
+    return "expensas"
+
+
+# ------------------------------------------------------------------
+# Tools deterministas (el LLM nunca toca la BD directamente)
+# ------------------------------------------------------------------
+def tool_resumen_expensas(unidad: Unidad) -> dict:
+    cargo = (
+        CargoAlicuota.objects.filter(unidad=unidad)
+        .order_by("-periodo")
+        .first()
+    )
+    if not cargo:
+        return {"encontrado": False, "mensaje": "No existen cargos registrados para esta unidad."}
+    return {
+        "encontrado": True,
+        "unidad": unidad.codigo,
+        "periodo": cargo.periodo,
+        "estado": cargo.estado_al_dia_display,
+        "monto_periodo_usd": str(cargo.monto_periodo),
+        "saldo_anterior_usd": str(cargo.saldo_pendiente_anterior),
+        "interes_mora_usd": str(cargo.valor_interes_mora),
+        "valor_a_pagar_usd": str(cargo.valor_a_pagar),
+        "fecha_vencimiento": cargo.fecha_vencimiento.isoformat(),
+    }
+
+
+def tool_mantenimientos(edificio_id: int, limite: int = 5) -> dict:
+    registros = (
+        RegistroLimpieza.objects.select_related("area_comun")
+        .filter(area_comun__edificio_id=edificio_id)
+        .order_by("-fecha_ejecucion", "-id")[:limite]
+    )
+    return {
+        "registros": [
+            {
+                "area": r.area_comun.nombre,
+                "fecha": r.fecha_ejecucion.isoformat(),
+                "estado": r.get_estado_display(),
+                "responsable": r.responsable,
+                "observaciones": r.observaciones or "",
+            }
+            for r in registros
+        ]
+    }
+
+
+def tool_horarios_disponibles(edificio_id: int, fecha_iso: str | None = None) -> dict:
+    tz = timezone.get_current_timezone()
+    hoy = timezone.localdate()
+    if fecha_iso:
+        try:
+            fecha_obj = datetime.strptime(fecha_iso, "%Y-%m-%d").date()
+        except ValueError:
+            fecha_obj = hoy + timedelta(days=1)
+    else:
+        fecha_obj = hoy + timedelta(days=1)
+
+    ocupadas = set(
+        Cita.objects.filter(
+            edificio_id=edificio_id,
+            fecha_hora__date=fecha_obj,
+        )
+        .exclude(estado=Cita.Estado.CANCELADA)
+        .values_list("fecha_hora", flat=True)
+    )
+    horas_ocupadas = {timezone.localtime(dt, tz).strftime("%H:%M") for dt in ocupadas}
+
+    franjas = [f"{h:02d}:00" for h in range(9, 17)]
+    libres = [f for f in franjas if f not in horas_ocupadas]
+    return {
+        "fecha": fecha_obj.isoformat(),
+        "horarios_disponibles": libres,
+    }
+
+
+def tool_agendar_cita(
+    unidad: Unidad,
+    telefono: str,
+    fecha_str: str,
+    hora_str: str,
+    motivo: str,
+) -> dict:
+    tz = timezone.get_current_timezone()
+    try:
+        dt_naive = datetime.strptime(f"{fecha_str} {hora_str}", "%Y-%m-%d %H:%M")
+        dt_aware = timezone.make_aware(dt_naive, tz)
+    except ValueError:
+        return {"ok": False, "error": "formato_fecha_hora_invalido"}
+
+    if dt_aware <= timezone.now():
+        return {"ok": False, "error": "fecha_en_el_pasado"}
+
+    try:
+        with transaction.atomic():
+            if (
+                Cita.objects.filter(edificio_id=unidad.edificio_id, fecha_hora=dt_aware)
+                .exclude(estado=Cita.Estado.CANCELADA)
+                .exists()
+            ):
+                return {"ok": False, "error": "horario_ocupado"}
+
+            cita = Cita.objects.create(
+                edificio_id=unidad.edificio_id,
+                unidad=unidad,
+                telefono_solicitante=telefono,
+                motivo=(motivo or "Consulta con administración")[:200],
+                fecha_hora=dt_aware,
+                estado=Cita.Estado.CONFIRMADA,
+            )
+    except IntegrityError:
+        return {"ok": False, "error": "horario_ocupado"}
+
+    return {
+        "ok": True,
+        "cita_id": cita.id,
+        "fecha_hora": timezone.localtime(cita.fecha_hora, tz).strftime("%Y-%m-%d %H:%M"),
+        "motivo": cita.motivo,
+    }
+
+
+# ------------------------------------------------------------------
+# Llamada a Ollama
+# ------------------------------------------------------------------
+def _llamar_ollama(*, agente: AIAgent, system_prompt: str, user_prompt: str) -> str:
+    url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/chat"
+    payload = {
+        "model": agente.modelo_ollama,
+        "stream": False,
+        "options": {"temperature": agente.temperatura},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    }
+    resp = requests.post(url, json=payload, timeout=45)
+    resp.raise_for_status()
+    return (resp.json().get("message", {}).get("content") or "").strip()
+
+
+# ------------------------------------------------------------------
+# Endpoint principal consumido por n8n
+# ------------------------------------------------------------------
+@csrf_exempt
+@require_POST
+def webhook_agente_whatsapp(request):
+    if not _token_valido(request):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    try:
+        body = json.loads(request.body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "json_invalido"}, status=400)
+
+    telefono_e164 = _normalizar_telefono_ec(body.get("telefono", ""))
+    mensaje = (body.get("mensaje") or "").strip()
+    if not telefono_e164 or not mensaje:
+        return JsonResponse({"error": "faltan_parametros"}, status=400)
+
+    # Identificación por teléfono registrado
+    unidad = (
+        Unidad.objects.select_related("edificio")
+        .filter(telefono_contacto__endswith=telefono_e164[-9:], edificio__activo=True)
+        .first()
+    )
+    if not unidad or unidad.telefono_e164 != telefono_e164:
+        return JsonResponse(
+            {
+                "ok": False,
+                "respuesta": (
+                    "Tu número no está registrado como propietario en la administración. "
+                    "Por favor contacta a la oficina para actualizar tus datos."
+                ),
+            },
+            status=200,
+        )
+
+    agente = (
+        AIAgent.objects.select_related("soul")
+        .prefetch_related("skills")
+        .filter(slug="asistente-edificio-whatsapp", activo=True)
+        .first()
+    )
+    if not agente:
+        return JsonResponse({"error": "agente_no_configurado"}, status=500)
+
+    intencion = _clasificar_intencion(mensaje)
+    mapa_skills = {
+        "expensas": "consulta-expensas",
+        "mantenimientos": "consulta-mantenimientos",
+        "citas": "agendar-cita",
+    }
+    slug_skill = mapa_skills[intencion]
+    skills_filtradas = agente.skills.filter(activa=True, slug=slug_skill)
+    system_prompt = agente.compilar_system_prompt(skills_filtradas=skills_filtradas)
+
+    # Pre-fetch determinista según intención
+    if intencion == "expensas":
+        contexto_datos = tool_resumen_expensas(unidad)
+    elif intencion == "mantenimientos":
+        contexto_datos = tool_mantenimientos(unidad.edificio_id)
+    else:
+        # Si el usuario envía una fecha YYYY-MM-DD y hora HH:MM explícitas, agenda directo
+        match_fecha = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", mensaje)
+        match_hora = re.search(r"\b([01]\d|2[0-3]):([0-5]\d)\b", mensaje)
+        if match_fecha and match_hora:
+            contexto_datos = tool_agendar_cita(
+                unidad=unidad,
+                telefono=telefono_e164,
+                fecha_str=match_fecha.group(1),
+                hora_str=match_hora.group(0),
+                motivo=mensaje,
+            )
+        else:
+            contexto_datos = tool_horarios_disponibles(
+                edificio_id=unidad.edificio_id,
+                fecha_iso=match_fecha.group(1) if match_fecha else None,
+            )
+
+    user_prompt = (
+        f"Propietario: {unidad.propietario_nombre or 'Propietario'}\n"
+        f"Edificio: {unidad.edificio.nombre} | Unidad: {unidad.codigo}\n"
+        f"Pregunta del propietario: {mensaje}\n\n"
+        f"DATOS REALES DE LA BASE DE DATOS (usa SOLO estos datos, no inventes nada):\n"
+        f"{json.dumps(contexto_datos, ensure_ascii=False, indent=2)}\n\n"
+        f"Responde en español natural, breve y claro para WhatsApp (máximo 5 líneas)."
+    )
+
+    try:
+        respuesta = _llamar_ollama(
+            agente=agente,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
+    except requests.RequestException:
+        return JsonResponse(
+            {
+                "ok": False,
+                "respuesta": "En este momento no puedo procesar tu consulta. Intenta nuevamente en unos minutos.",
+            },
+            status=503,
+        )
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "intencion": intencion,
+            "unidad": unidad.codigo,
+            "edificio": unidad.edificio.codigo,
+            "respuesta": respuesta,
+        }
+    )

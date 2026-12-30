@@ -1570,3 +1570,24 @@ class EgresoEdificio(models.Model):
             self.orden_mantenimiento.save(update_fields=["costo_real"])
 
         super().save(*args, **kwargs)
+
+
+
+
+class Cita(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        CONFIRMADA = "confirmada", "Confirmada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE, related_name="citas")
+    unidad = models.ForeignKey(Unidad, on_delete=models.SET_NULL, null=True, blank=True, related_name="citas")
+    telefono_solicitante = models.CharField(max_length=16, validators=[TELEFONO_EC_VALIDATOR])
+    motivo = models.CharField(max_length=200)
+    fecha_hora = models.DateTimeField(db_index=True)
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.CONFIRMADA)
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("edificio", "fecha_hora")
+        ordering = ["fecha_hora"]

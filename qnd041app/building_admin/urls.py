@@ -32,12 +32,13 @@ urlpatterns = [
     name="documento_normativo_pdf",
     ),
 
+    path("api/agent/whatsapp/", views.webhook_agente_whatsapp, name="webhook_agente_whatsapp"),
+
 ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     
-
 
 
 
