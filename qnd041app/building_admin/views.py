@@ -1840,7 +1840,13 @@ def tool_agendar_cita(
 # Llamada a Ollama
 # ------------------------------------------------------------------
 def _llamar_ollama(*, agente: AIAgent, system_prompt: str, user_prompt: str) -> str:
-    url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/chat"
+    base_url = (
+        getattr(settings, "OLLAMA_BASE_URL", None)
+        or getattr(settings, "OLLAMA_HOST", None)
+        or "http://ollama:11434"
+    )
+    url = f"{base_url.rstrip('/')}/api/chat"
+
     payload = {
         "model": agente.modelo_ollama,
         "stream": False,
@@ -1850,9 +1856,15 @@ def _llamar_ollama(*, agente: AIAgent, system_prompt: str, user_prompt: str) -> 
             {"role": "user", "content": user_prompt},
         ],
     }
-    resp = requests.post(url, json=payload, timeout=45)
+
+    timeout = getattr(settings, "OLLAMA_TIMEOUT", 45)
+    resp = requests.post(url, json=payload, timeout=timeout)
     resp.raise_for_status()
-    return (resp.json().get("message", {}).get("content") or "").strip()
+
+    data = resp.json()
+    contenido = (data.get("message") or {}).get("content") or ""
+    return contenido.strip()
+
 
 
 # ------------------------------------------------------------------
